@@ -31,6 +31,16 @@ Following the earlier removal of the `vms` subcommand, the remaining dead VM
 support code has been dropped, including the `waypipe` NixOS module and the
 `system.clan.vm.create` output in `clanCore`.
 
+### Removed `data-mesher` and `dm-dns`
+
+The `data-mesher` and `dm-dns` services have been removed, together with the
+`data-mesher` flake input, its NixOS module in `clanCore`, the `dataMesher`
+export interface, and the internal SSL services guide that built on them.
+Remove any `data-mesher` or `dm-dns` instances from your inventory before
+updating. The `data-mesher-*` and `dm-dns*` vars generators are no longer used
+and their files can be deleted. `clan.core.networking.internalListenAddresses`
+is still available.
+
 ### New clans use the age vars backend
 
 The `default` clan template used by `clan init` is simpler and selects the

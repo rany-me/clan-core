@@ -13,15 +13,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1793680054,
-        "narHash": "sha256-mgAYYdxK9cHUT5mursNcD74oYmmO8s/wtIWdkCy7UOQ=",
-        "rev": "d4a3365fcec30f3f3fea9acfd4d5fe3162002c13",
-        "type": "tarball",
-        "url": "https://git.clan.lol/api/v1/repos/clan/data-mesher/archive/d4a3365fcec30f3f3fea9acfd4d5fe3162002c13.tar.gz"
+        "lastModified": 1796378786,
+        "narHash": "sha256-ZHFn5DEU0tUk179U48q65g/W1W3cqv+DGm0kZTfC9mw=",
+        "owner": "rany-me",
+        "repo": "data-mesher",
+        "rev": "f438a4859bf49995c3d0b5f2abf88c3af30b7a3c",
+        "type": "github"
       },
       "original": {
-        "type": "tarball",
-        "url": "https://git.clan.lol/clan/data-mesher/archive/main.tar.gz"
+        "owner": "rany-me",
+        "repo": "data-mesher",
+        "type": "github"
       }
     },
     "disko": {
@@ -88,13 +90,15 @@
       "locked": {
         "lastModified": 1763303120,
         "narHash": "sha256-yxcNOha7Cfv2nhVpz9ZXSNKk0R7wt4AiBklJ8D24rVg=",
+        "owner": "rany-me",
+        "repo": "nix-select",
         "rev": "3d1e3860bef36857a01a2ddecba7cdb0a14c35a9",
-        "type": "tarball",
-        "url": "https://git.clan.lol/api/v1/repos/clan/nix-select/archive/3d1e3860bef36857a01a2ddecba7cdb0a14c35a9.tar.gz"
+        "type": "github"
       },
       "original": {
-        "type": "tarball",
-        "url": "https://git.clan.lol/clan/nix-select/archive/main.tar.gz"
+        "owner": "rany-me",
+        "repo": "nix-select",
+        "type": "github"
       }
     },
     "nixpkgs": {

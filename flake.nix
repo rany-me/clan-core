@@ -21,10 +21,10 @@
     treefmt-nix.url = "github:numtide/treefmt-nix";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
 
-    nix-select.url = "https://git.clan.lol/clan/nix-select/archive/main.tar.gz";
+    nix-select.url = "github:rany-me/nix-select";
 
     data-mesher = {
-      url = "https://git.clan.lol/clan/data-mesher/archive/main.tar.gz";
+      url = "github:rany-me/data-mesher";
       inputs = {
         flake-parts.follows = "flake-parts";
         nixpkgs.follows = "nixpkgs";

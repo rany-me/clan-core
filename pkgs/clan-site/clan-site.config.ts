@@ -70,7 +70,6 @@ export const docsNav: DocsNavItems = [
           "guides/services/intro-to-services-revised",
           "guides/services/community",
           "guides/services/exports",
-          "guides/internal-ssl-services",
         ],
       },
       {

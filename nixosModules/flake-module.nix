@@ -14,7 +14,6 @@ let
       ]
       ++ lib.optionals (_class == "nixos") [
         inputs.disko.nixosModules.default
-        inputs.data-mesher.nixosModules.data-mesher
       ]
       ++ lib.optionals (_class == "darwin") [
         ../darwinModules/hosts.nix

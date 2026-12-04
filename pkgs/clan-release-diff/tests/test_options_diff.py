@@ -364,10 +364,10 @@ class TestDiffServices:
         assert result.added == ()
 
     def test_role_changes(self) -> None:
-        old = {"monitoring": {"telegraf"}, "data-mesher": set()}
+        old = {"monitoring": {"telegraf"}, "garage": set()}
         new = {
             "monitoring": {"client", "server"},
-            "data-mesher": {"bootstrap", "default"},
+            "garage": {"bootstrap", "default"},
         }
         result = diff_services(old, new)
         assert result.added == ()
@@ -375,7 +375,7 @@ class TestDiffServices:
         assert len(result.role_changes) == 2
         # Sorted by service name
         dm = result.role_changes[0]
-        assert dm.service == "data-mesher"
+        assert dm.service == "garage"
         assert dm.added_roles == ("bootstrap", "default")
         assert dm.removed_roles == ()
         mon = result.role_changes[1]

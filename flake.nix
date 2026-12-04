@@ -23,15 +23,6 @@
 
     nix-select.url = "github:rany-me/nix-select";
 
-    data-mesher = {
-      url = "github:rany-me/data-mesher";
-      inputs = {
-        flake-parts.follows = "flake-parts";
-        nixpkgs.follows = "nixpkgs";
-        treefmt-nix.follows = "treefmt-nix";
-      };
-    };
-
   };
 
   outputs =

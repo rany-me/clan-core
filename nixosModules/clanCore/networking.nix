@@ -80,7 +80,7 @@
         description = ''
           Addresses that clan-internal services should bind to.
           VPN modules that provide the clan's internal transport should append
-          their addresses here. dm-dns uses this list to restrict internal
+          their addresses here. Services can use this list to restrict internal
           virtualHosts from being reachable on public interfaces.
           If empty, no restriction is applied (backward-compatible).
         '';

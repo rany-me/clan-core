@@ -59,7 +59,6 @@ Documentation changes have their own workflow. The source lives in `docs/src/` a
 
 Clan depends on several sibling projects that you may want to patch alongside your changes:
 
-- [data-mesher](https://git.clan.lol/clan/data-mesher)
 - [nixos-facter](https://github.com/nix-community/nixos-facter)
 - [nixos-anywhere](https://github.com/nix-community/nixos-anywhere)
 - [disko](https://github.com/nix-community/disko)

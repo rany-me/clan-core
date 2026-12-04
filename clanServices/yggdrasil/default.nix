@@ -281,7 +281,7 @@
           {
 
             # Advertise this machine's yggdrasil address so clan-internal
-            # services (via dm-dns) bind only to VPN interfaces.
+            # services bind only to VPN interfaces.
             clan.core.networking.internalListenAddresses = [
               (clanLib.getPublicValue {
                 flake = config.clan.core.settings.directory;

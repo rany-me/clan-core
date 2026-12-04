@@ -134,7 +134,6 @@ in
               --override-input clan-core/flake-parts ${self.inputs.flake-parts} \
               --override-input clan-core/treefmt-nix ${self.inputs.treefmt-nix} \
               --override-input clan-core/nix-select ${self.inputs.nix-select} \
-              --override-input clan-core/data-mesher ${self.inputs.data-mesher} \
               --override-input clan-core/sops-nix ${self.inputs.sops-nix} \
               --override-input clan-core/disko ${self.inputs.disko} \
               --override-input clan-core/systems ${self.inputs.systems}

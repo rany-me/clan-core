@@ -255,7 +255,6 @@ Below is the migration status of each deprecated clanModule:
 | `auto-upgrade`           | ❌ Removed                                                        |                                                                  |
 | `borgbackup-static`      | ❌ Removed                                                        |                                                                  |
 | `borgbackup`             | ✅ [Migrated](/docs/services/official/borgbackup)         |                                                                  |
-| `data-mesher`            | ✅ [Migrated](/docs/services/official/data-mesher)        |                                                                  |
 | `deltachat`              | ❌ Removed                                                        |                                                                  |
 | `disk-id`                | ❌ Removed                                                        |                                                                  |
 | `dyndns`                 | ✅ [Migrated](/docs/services/official/dyndns)             |                                                                  |

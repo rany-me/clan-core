@@ -1,31 +1,5 @@
 {
   "nodes": {
-    "data-mesher": {
-      "inputs": {
-        "flake-parts": [
-          "flake-parts"
-        ],
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "treefmt-nix": [
-          "treefmt-nix"
-        ]
-      },
-      "locked": {
-        "lastModified": 1796378786,
-        "narHash": "sha256-ZHFn5DEU0tUk179U48q65g/W1W3cqv+DGm0kZTfC9mw=",
-        "owner": "rany-me",
-        "repo": "data-mesher",
-        "rev": "f438a4859bf49995c3d0b5f2abf88c3af30b7a3c",
-        "type": "github"
-      },
-      "original": {
-        "owner": "rany-me",
-        "repo": "data-mesher",
-        "type": "github"
-      }
-    },
     "disko": {
       "inputs": {
         "nixpkgs": [
@@ -116,7 +90,6 @@
     },
     "root": {
       "inputs": {
-        "data-mesher": "data-mesher",
         "disko": "disko",
         "flake-parts": "flake-parts",
         "nix-darwin": "nix-darwin",

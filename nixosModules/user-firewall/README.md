@@ -1,16 +1,6 @@
 # User Firewall Module
 
-This NixOS module provides network access restrictions for non-privileged users, ensuring they can only access local services and VPN interfaces while blocking direct internet access.
-
-## Overview
-
-The `user-firewall` module implements firewall rules that:
-
-- Block all outbound network traffic for normal (non-system) users by default
-- Allow specific users to bypass restrictions (exemptUsers)
-- Permit traffic on specific interfaces (like VPNs and localhost)
-- Support both iptables and nftables backends
-- Handle both IPv4 and IPv6 traffic
+This NixOS module blocks direct internet access for normal (non-system) users. They can still reach local services and VPN interfaces. It covers IPv4 and IPv6 and works with both the iptables and the nftables backend.
 
 ## Installation
 
@@ -24,7 +14,7 @@ Add the module to your NixOS configuration:
 }
 ```
 
-The module is automatically enabled once imported. It will immediately start restricting network access for all normal users except those listed in `exemptUsers`.
+Importing the module enables it. It restricts all normal users except those listed in `exemptUsers`.
 
 ## Configuration
 
@@ -64,19 +54,11 @@ The module is automatically enabled once imported. It will immediately start res
 
 ## How It Works
 
-1. **User Classification**: The module automatically identifies all normal users (non-system users) and applies restrictions to those not in the `exemptUsers` list.
+Outgoing packets from restricted users are rejected unless they leave through an allowed interface. With iptables the rules are in the chain `user-firewall-output`, which `OUTPUT` jumps to; with nftables they are in the table `inet user-firewall`.
 
-2. **Firewall Rules**:
-    - For iptables: Creates a custom chain `user-firewall-output` in the OUTPUT table
-    - For nftables: Creates a table `inet user-firewall` with an output chain
-    - Rules check outgoing packets and reject those from restricted users
-
-3. **Interface Patterns**: Supports wildcards in interface names:
-    - `*` matches any characters (e.g., `wg*` matches `wg0`, `wg-home`)
+A trailing `*` in an interface name matches any characters: `wg*` matches `wg0` and `wg-home`.
 
 ## Default Allowed Interfaces
-
-The module comes with sensible defaults for common VPN and overlay network interfaces:
 
 - `lo` - Loopback (localhost access)
 - `tun*` - OpenVPN, OpenConnect
@@ -84,8 +66,9 @@ The module comes with sensible defaults for common VPN and overlay network inter
 - `wg*` - WireGuard
 - `tailscale*` - Tailscale
 - `zt*` - ZeroTier
-- `hyprspace` - Hyprpspace
+- `hyprspace` - Hyprspace
 - `vpn*` - Generic VPN interfaces
+- `ipsec*` - IPsec
 - `nebula*` - Nebula mesh network
 - `tinc*` - Tinc VPN
 - `edge*` - n2n
@@ -126,21 +109,19 @@ Force all traffic through corporate VPN:
 
 ## Testing
 
-The module includes comprehensive tests for both iptables and nftables backends:
-
 ```bash
 # Run iptables backend test
-nix build .#checks.x86_64-linux.user-firewall-iptables
+nix build .#checks.x86_64-linux.nixos-test-user-firewall-iptables
 
 # Run nftables backend test
-nix build .#checks.x86_64-linux.user-firewall-nftables
+nix build .#checks.x86_64-linux.nixos-test-user-firewall-nftables
 ```
 
 ## Troubleshooting
 
 ### Check Active Rules
 
-The output includes package counters for each firewall rule, that can help to debug connectivity issues.
+The output includes packet counters for each firewall rule.
 
 For iptables:
 

@@ -1,44 +1,19 @@
 # Clan core repository
 
-Welcome to the Clan core repository, the heart of the [clan.lol](https://clan.lol/) project! This monorepo is the foundation of Clan, a revolutionary open-source project aimed at restoring fun, freedom, and functionality to computing. Here, you'll find all the essential packages, NixOS modules, CLI tools, and tests needed to contribute to and work with the Clan project. Clan leverages the Nix system to ensure reliability, security, and seamless management of digital environments, putting the power back into the hands of users.
+[Clan](https://clan.lol/) manages fleets of machines with Nix. This monorepo holds its packages, NixOS modules, CLI tools and tests.
 
-## Why Clan?
+- **System deployment:** Build, install and update machines from one flake.
+- **Overlay networks:** Private communication channels between devices.
+- **Backups:** Long-term, self-hosted data preservation.
+- **Secrets:** Generation, encryption and deployment of keys and passwords.
 
-Our mission is simple: to democratize computing by providing tools that empower users, foster innovation, and challenge outdated paradigms. Clan represents our contribution to a future where technology serves humanity, not the other way around. By participating in Clan, you're joining a movement dedicated to creating a secure, user-empowered digital future.
+## Documentation
 
-## Features of Clan
+- [Getting started](https://clan.lol/docs/unstable/getting-started/quick-start)
+- [Managing secrets with vars](https://clan.lol/docs/unstable/guides/vars/intro-to-vars)
+- [Contributing](https://clan.lol/docs/unstable/guides/contributing/CONTRIBUTING)
 
-- **Full-Stack System Deployment:** Utilize Clan's toolkit alongside Nix's reliability to build and manage systems effortlessly.
-- **Overlay Networks:** Secure, private communication channels between devices.
-- **Virtual Machine Integration:** Seamless operation of VM applications within the main operating system.
-- **Robust Backup Management:** Long-term, self-hosted data preservation.
-- **Intuitive Secret Management:** Simplified encryption and password management processes.
-
-## Getting started with Clan
-
-If you're new to Clan and eager to dive in, start with our quickstart guide and explore the core functionalities that Clan offers:
-
-- **Quickstart Guide**: Check out [getting started](https://clan.lol/docs/unstable/getting-started/quick-start) to get up and running with Clan in no time.
-
-### Managing secrets
-
-In the Clan ecosystem, security is paramount. Learn how to handle secrets effectively:
-
-- **Secrets Management**: Securely manage secrets by consulting [Vars](https://clan.lol/docs/unstable/guides/vars/intro-to-vars).
-
-### Contributing to Clan
-
-The Clan project thrives on community contributions. We welcome everyone to contribute and collaborate:
-
-- **Contribution Guidelines**: Make a meaningful impact by following the steps in [contributing](https://clan.lol/docs/unstable/guides/contributing/CONTRIBUTING).
-
-## Join the revolution
-
-Clan is more than a tool; it's a movement towards a better digital future. By contributing to the Clan project, you're part of changing technology for the better, together.
-
-### Community and support
-
-Connect with us and the Clan community for support and discussion:
+## Community and support
 
 - [Matrix channel](https://matrix.to/#/#clan:clan.lol) for live discussions.
-- IRC bridge on [hackint#clan](https://chat.hackint.org/#/connect?join=clan) for real-time chat support.
+- IRC bridge on [hackint#clan](https://chat.hackint.org/#/connect?join=clan).

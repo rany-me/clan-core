@@ -55,4 +55,4 @@ Destinations can be:
 - **Server**: Your own borgbackup server (using the `server` role)
 - **Third-party services**: Such as Hetzner's Storage Box
 
-For a more comprehensive guide on backups look into the guide section.
+See also the [backup guide](/docs/guides/backups/intro-to-backups).

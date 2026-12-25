@@ -58,23 +58,7 @@ Outgoing packets from restricted users are rejected unless they leave through an
 
 A trailing `*` in an interface name matches any characters: `wg*` matches `wg0` and `wg-home`.
 
-## Default Allowed Interfaces
-
-- `lo` - Loopback (localhost access)
-- `tun*` - OpenVPN, OpenConnect
-- `tap*` - OpenVPN (bridged mode)
-- `wg*` - WireGuard
-- `tailscale*` - Tailscale
-- `zt*` - ZeroTier
-- `hyprspace` - Hyprspace
-- `vpn*` - Generic VPN interfaces
-- `ipsec*` - IPsec
-- `nebula*` - Nebula mesh network
-- `tinc*` - Tinc VPN
-- `edge*` - n2n
-- `ham0` - Hamachi
-- `easytier` - EasyTier
-- `mycelium` - Mycelium
+The default `allowedInterfaces` in [default.nix](default.nix) cover loopback and common VPN and overlay interfaces.
 
 ## Use Cases
 

@@ -169,4 +169,4 @@ ip link show | grep -E '^[0-9]+:'
 
 - Requires `networking.firewall.enable = true`
 - Cannot restrict system users or root
-- Interface patterns are evaluated at rule creation time, not dynamically
+- Interfaces are matched by name only, so any interface whose name fits an allowed pattern is allowed, including one created later

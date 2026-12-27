@@ -41,10 +41,9 @@ rg self.clanLib.test.baseTest
 #### Locating definitions of failing VM tests
 
 All NixOS VM tests in Clan are exported as individual flake outputs under `checks.x86_64-linux.{test-attr-name}`.
-If a test fails in CI:
+If a test fails:
 
-- look for the job name of the test near the top if the CI Job page, like, for example `gitea:clan/clan-core#checks.x86_64-linux.borgbackup/1242`
-- in this case `checks.x86_64-linux.borgbackup` is the attribute path
+- take the attribute path of the failing check, for example `checks.x86_64-linux.borgbackup`
 - note the last element of that attribute path, in this case `borgbackup`
 - search for the attribute name inside the `/checks` directory via ripgrep
 

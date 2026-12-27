@@ -6,16 +6,24 @@ on:
   pull_request:
     branches: [main]
 
+permissions: {}
+
 jobs:
   sizelint:
-    runs-on: nix
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - name: Lint file sizes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          FORMATTER=$(nix build .#formatter.x86_64-linux --print-out-paths)
+          FORMATTER=$(nix build .#formatter.x86_64-linux --no-link --print-out-paths)
           TREEFMT_CONF=$(grep -oP '(?<=--config-file=)\S+' "$FORMATTER/bin/treefmt")
           SIZELINT_CONF=$(grep -oP '/nix/store/\S*sizelint\.toml' "$TREEFMT_CONF")
-          nix run nixpkgs#sizelint --inputs-from . -- check --config "$SIZELINT_CONF" --git "${{ gitea.event.pull_request.base.sha }}..${{ gitea.sha }}"
+          nix run nixpkgs#sizelint --inputs-from . -- check --config "$SIZELINT_CONF" --git "$BASE_SHA..$GITHUB_SHA"

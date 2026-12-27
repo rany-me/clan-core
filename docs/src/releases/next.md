@@ -2,13 +2,32 @@
 
 <!-- Rename this file to the version once the release is cut. -->
 
-This release reduces Clan to three things: `lib.clan`, vars stored with sops and age, and the CLI commands that install, update and connect to machines.
+This release renames Clan to Sept and reduces it to three things: `lib.sept`, vars stored with sops and age, and the CLI commands that install, update and connect to machines.
 
 ## Breaking Changes
 
+### Clan is now Sept
+
+There are no aliases for the old names:
+
+- The `clan` command is `sept`, and the packages `clan-cli` and `clan-cli-full` are `sept` and `sept-full`
+- `lib.clan` is `lib.sept`, `clanLib` is `septLib`, and the flake output `clanInternals` is `septInternals`
+- The NixOS options `clan.core.*` are `sept.*`
+- `nixosModules.clanCore` is `nixosModules.sept`, and `nixosModules.clan-machine-<name>` is `nixosModules.sept-machine-<name>`
+- The module argument `clan-core` is `sept`
+- The Python packages `clan_cli` and `clan_lib` are `sept_cli` and `sept_lib`
+- `CLAN_*` environment variables are `SEPT_*`, and the marker file `.clan-flake` is `.sept-flake`
+- `meta.domain` defaults to `sept` instead of `clan`. Set it to keep the old domain.
+
+Do not write `sept = sept.lib.sept { ... }` in a `let`, which is infinite recursion. The [quick start](../getting-started/quick-start.md) calls the result `fleet`.
+
+The SSH key for installations moves from `~/.config/clan` to `~/.config/sept`, or from `~/Library/Application Support/clan` to `~/Library/Application Support/sept` on macOS. Move the directory to keep the key. Otherwise a new one is generated.
+
+The sections below use the old names for what was removed.
+
 ### Removed services
 
-clan-core no longer ships services, and the `clan.service` system is gone:
+Sept no longer ships services, and the `clan.service` system is gone:
 
 - `inventory.instances`, `modules`, exports and `clan.core.exports`
 - Inventory tags, `machineClass`, and machine attributes other than `deploy` and `installedAt`
@@ -21,12 +40,12 @@ Import the NixOS modules you need into your machines.
 
 - `clan.core.enableRecommendedDefaults` and everything it set
 - `clan.core.networking.*`. Set `inventory.machines.<name>.deploy` instead.
-- `clan.core.deployment.requireExplicitUpdate`. `clan machines update` without a name updates every machine with a `deploy.targetHost`.
+- `clan.core.deployment.requireExplicitUpdate`. `sept machines update` without a name updates every machine with a `deploy.targetHost`.
 - `clan.core.postgresql`, the `user-firewall` module and `services.wayland-proxy-virtwl`
 
 ### No ZFS defaults
 
-clan-core no longer sets `networking.hostId`, `boot.zfs.forceImportRoot`, `services.zfs.autoSnapshot` or `services.zfs.autoScrub`.
+Sept no longer sets `networking.hostId`, `boot.zfs.forceImportRoot`, `services.zfs.autoSnapshot` or `services.zfs.autoScrub`.
 
 **If you use ZFS**, set these before updating. Machines installed with the old default need the same `hostId`, or the pool may fail to import at boot:
 
@@ -50,7 +69,7 @@ Export your vars and import them into the sops backend before updating.
 
 ### Removed `clan secrets`
 
-Use `clan vars keygen` to add your key, `clan vars add-machine-key` to add the key of a machine, and `clan vars fix` to encrypt again after editing keys. Keys are [files in `sops/`](../guides/vars/sops/secrets.md). Secret groups are gone: list every user in `sops/users/`.
+Use `sept vars keygen` to add your key, `sept vars add-machine-key` to add the key of a machine, and `sept vars fix` to encrypt again after editing keys. Keys are [files in `sops/`](../guides/vars/sops/secrets.md). Secret groups are gone: list every user in `sops/users/`.
 
 ### Removed commands and flags
 
@@ -60,7 +79,7 @@ Use `clan vars keygen` to add your key, `clan vars add-machine-key` to add the k
 
 ### Removed outputs
 
-- `flakeModules`. Call `clan-core.lib.clan` and use its `config`.
+- `flakeModules`. Call `sept.lib.sept` and use its `config`.
 - macOS machines and the nix-darwin input. The CLI still runs on macOS.
 - `clanLib` functions other than `clan`, and the `clanTest` framework
 - The Python API registry with its TypeScript and OpenAPI packages, and the packages `clan-release-diff`, `clan-site`, `editor`, `go-ssb` and `network-status`

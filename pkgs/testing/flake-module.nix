@@ -13,19 +13,19 @@
           # parallel nix builds on the host's ext4 journal.
           echo "fsync-metadata = false" > "$NIX_CONF_DIR/nix.conf"
           export IN_NIX_SANDBOX=1
-          export CLAN_TEST_STORE=$TMPDIR/store
+          export SEPT_TEST_STORE=$TMPDIR/store
           # required to prevent concurrent 'nix flake lock' operations
           export LOCK_NIX=$TMPDIR/nix_lock
-          export CLAN_TEST_FLAKE_CACHE=$TMPDIR/clan-flake-cache
-          mkdir -p "$CLAN_TEST_STORE/nix/store" "$CLAN_TEST_FLAKE_CACHE"
-          mkdir -p "$CLAN_TEST_STORE/nix/var/nix/gcroots"
+          export SEPT_TEST_FLAKE_CACHE=$TMPDIR/sept-flake-cache
+          mkdir -p "$SEPT_TEST_STORE/nix/store" "$SEPT_TEST_FLAKE_CACHE"
+          mkdir -p "$SEPT_TEST_STORE/nix/var/nix/gcroots"
           if [[ -n "''${closureInfo-}" ]]; then
-            ${pkgs.findutils}/bin/xargs -r -P"$(nproc)" ${pkgs.coreutils}/bin/cp --recursive --no-dereference --reflink=auto --target-directory "$CLAN_TEST_STORE/nix/store"  < "$closureInfo/store-paths"
-            ${pkgs.nix}/bin/nix-store --load-db --store "$CLAN_TEST_STORE" < "$closureInfo/registration"
+            ${pkgs.findutils}/bin/xargs -r -P"$(nproc)" ${pkgs.coreutils}/bin/cp --recursive --no-dereference --reflink=auto --target-directory "$SEPT_TEST_STORE/nix/store"  < "$closureInfo/store-paths"
+            ${pkgs.nix}/bin/nix-store --load-db --store "$SEPT_TEST_STORE" < "$closureInfo/registration"
           fi
         '';
 
-        # NixOS test library combining port utils and clan VM test utilities
+        # NixOS test library combining port utils and sept VM test utilities
         nixosTestLib = pkgs.python3Packages.buildPythonPackage {
           pname = "nixos-test-lib";
           version = "1.0.0";

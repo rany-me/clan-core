@@ -2,31 +2,31 @@
   lib ? import <nixpkgs/lib>,
 }:
 let
-  clanLibOrig = (import ./. { inherit lib; }).__unfix__;
-  clanLibWithFs =
+  septLibOrig = (import ./. { inherit lib; }).__unfix__;
+  septLibWithFs =
     { virtual_fs }:
     lib.fix (
       lib.extends (
         final: _:
         let
           mock-core = {
-            clanLib = final;
-            modules.clan.default = lib.modules.importApply ../modules/clan { clan-core = mock-core; };
+            septLib = final;
+            modules.sept.default = lib.modules.importApply ../modules/sept { sept = mock-core; };
 
-            # Note: Can add other things to "clan-core"
+            # Note: Can add other things to "sept"
             # ... Not needed for this test
           };
         in
         {
-          clan = import ./clan {
+          sept = import ./sept {
             inherit lib;
-            clanLib = final;
-            clanModule = mock-core.modules.clan.default;
+            septLib = final;
+            septModule = mock-core.modules.sept.default;
             # ---
             defaultNixpkgs = throw "Should not depend on nixos";
           };
 
-          # Override clanLib.fs for unit-testing against a virtual filesystem
+          # Override septLib.fs for unit-testing against a virtual filesystem
           fs = import ./virtual-fs.nix { inherit lib; } {
             inherit rootPath virtual_fs;
             # Example of a passthru
@@ -35,7 +35,7 @@ let
             # ];
           };
         }
-      ) clanLibOrig
+      ) septLibOrig
     );
 
   rootPath = ./.;
@@ -43,8 +43,8 @@ in
 {
   test_autoload_directories =
     let
-      vclan =
-        (clanLibWithFs {
+      vsept =
+        (septLibWithFs {
           virtual_fs = {
             "machines" = {
               type = "directory";
@@ -56,7 +56,7 @@ in
               type = "directory";
             };
           };
-        }).clan
+        }).sept
           {
             directory = rootPath;
             self = {
@@ -65,7 +65,7 @@ in
           };
     in
     {
-      expr = lib.attrNames vclan.config.inventory.machines;
+      expr = lib.attrNames vsept.config.inventory.machines;
       expected = [
         "bar-machine"
         "foo-machine"
@@ -76,8 +76,8 @@ in
   # This is here for the sake to show that 'virtual_fs' is a test parameter
   test_files_are_not_machines =
     let
-      vclan =
-        (clanLibWithFs {
+      vsept =
+        (septLibWithFs {
           virtual_fs = {
             "machines" = {
               type = "directory";
@@ -89,7 +89,7 @@ in
               type = "file";
             };
           };
-        }).clan
+        }).sept
           {
             directory = rootPath;
             self = {
@@ -98,9 +98,9 @@ in
           };
     in
     {
-      inherit vclan;
+      inherit vsept;
       expr = {
-        machines = lib.attrNames vclan.config.inventory.machines;
+        machines = lib.attrNames vsept.config.inventory.machines;
       };
       expected = {
         machines = [ ];

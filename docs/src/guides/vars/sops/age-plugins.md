@@ -1,16 +1,16 @@
 # Age Plugins
 
-## Using Age Plugins with Clan Vars
+## Using Age Plugins with Sept Vars
 
-This guide explains how to set up YubiKey and other plugins for `clan vars` secrets.
+This guide explains how to set up YubiKey and other plugins for `sept vars` secrets.
 
-By default the `clan vars` subcommand uses the `age` encryption tool, which supports various plugins.
+By default the `sept vars` subcommand uses the `age` encryption tool, which supports various plugins.
 
 ---
 
 ### Supported Age Plugins
 
-Below is a [list of popular `age` plugins](https://github.com/FiloSottile/awesome-age?tab=readme-ov-file#plugins) you can use with Clan. (Last updated: **September 12, 2025**)
+Below is a [list of popular `age` plugins](https://github.com/FiloSottile/awesome-age?tab=readme-ov-file#plugins) you can use with Sept. (Last updated: **September 12, 2025**)
 
 - ⭐️ [**age-plugin-yubikey**](https://github.com/str4d/age-plugin-yubikey): YubiKey (and other PIV tokens) plugin.
 - [**age-plugin-se**](https://github.com/remko/age-plugin-se): Apple Secure Enclave plugin.
@@ -52,7 +52,7 @@ AGE-PLUGIN-FIDO2-HMAC-1QQPQZRFR7ZZ2WCV...
 
 ### Configuring Plugins
 
-List the plugins in `clan.nix`. An entry is the name of a package in nixpkgs, or a flake reference:
+List the plugins in `sept.nix`. An entry is the name of a package in nixpkgs, or a flake reference:
 
 ```nix
 secrets.age.plugins = [

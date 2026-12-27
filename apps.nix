@@ -5,11 +5,11 @@
     { config, ... }:
     {
       apps = {
-        clan-cli = {
+        sept = {
           type = "app";
-          program = lib.getExe config.packages.clan-cli;
+          program = lib.getExe config.packages.sept;
         };
-        default = config.apps.clan-cli;
+        default = config.apps.sept;
       };
     };
 }

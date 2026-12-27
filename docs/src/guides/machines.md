@@ -2,7 +2,7 @@
 
 ## Files
 
-Every directory in `machines/` is a machine named after it. Clan imports these files if they exist:
+Every directory in `machines/` is a machine named after it. Sept imports these files if they exist:
 
 | File in `machines/<name>/` | Content |
 |----------------------------|---------|
@@ -11,7 +11,7 @@ Every directory in `machines/` is a machine named after it. Clan imports these f
 | `facter.json` | Hardware report of [nixos-facter](https://github.com/nix-community/nixos-facter) |
 | `disko.nix` | Disk layout for [disko](https://github.com/nix-community/disko) |
 
-You can also define a machine, or add to one, with `machines.<name>` in `clan.nix`. It takes a NixOS module.
+You can also define a machine, or add to one, with `machines.<name>` in `sept.nix`. It takes a NixOS module.
 
 ## Inventory
 
@@ -36,20 +36,20 @@ inventory.machines.my-server.deploy.targetHost =
   "root@example.com:2222?IdentityFile=/path/to/key";
 ```
 
-`clan machines install` records the time of the installation in `inventory.json`, which is merged with the inventory in `clan.nix`.
+`sept machines install` records the time of the installation in `inventory.json`, which is merged with the inventory in `sept.nix`.
 
 To rename a machine, see [How to Rename a Machine](migrations/how-to-rename-a-machine.md).
 
 ## Updating
 
 ```bash
-clan machines update my-server
+sept machines update my-server
 ```
 
 Without a name, it updates every machine that has a `targetHost`. To use another address once:
 
 ```bash
-clan machines update my-server --target-host root@10.0.0.5
+sept machines update my-server --target-host root@10.0.0.5
 ```
 
 See also [Specialisations](specialisations.md) and [using `nixos-rebuild`](nixos-rebuild.md).

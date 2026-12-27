@@ -2,27 +2,27 @@
 
 ## Can I still use `nixos-rebuild`?
 
-**Yes, you can still use `nixos-rebuild` with Clan!**
+**Yes, you can still use `nixos-rebuild` with Sept!**
 
-Clan is built on top of standard `NixOS` and uses `nixos-rebuild` internally.
-However, there are important considerations when using `nixos-rebuild` directly instead of `clan machines update`.
+Sept is built on top of standard `NixOS` and uses `nixos-rebuild` internally.
+However, there are important considerations when using `nixos-rebuild` directly instead of `sept machines update`.
 
 ### Important Considerations
 
 > [!WARNING]
 > **Vars Must Be Uploaded First**
 >
-> If your configuration uses Clan vars, failing to run `clan vars upload` before `nixos-rebuild` will result in missing secrets and potentially broken services.
+> If your configuration uses Sept vars, failing to run `sept vars upload` before `nixos-rebuild` will result in missing secrets and potentially broken services.
 
 > [!NOTE]
 > **Build Host Configuration**
 >
-> Clan automatically handles build host configuration based on your machine settings.
+> Sept automatically handles build host configuration based on your machine settings.
 > When using `nixos-rebuild` manually, you need to specify `--build-host` and `--target-host` options yourself.
 
-### How Clan Uses nixos-rebuild
+### How Sept Uses nixos-rebuild
 
-Clan doesn't replace `nixos-rebuild` - it enhances it. When you run `clan machines update`, Clan:
+Sept doesn't replace `nixos-rebuild` - it enhances it. When you run `sept machines update`, Sept:
 
 1. Generates and uploads secrets/variables (if any)
 2. Uploads the flake source to the target/build host (if needed)
@@ -37,9 +37,9 @@ Clan doesn't replace `nixos-rebuild` - it enhances it. When you run `clan machin
 You can pass `--no-check` (or set `NIXOS_NO_CHECK=1`) to force past switch
 inhibitors when you know the live switch is safe.
 
-### When You Need `clan vars upload`
+### When You Need `sept vars upload`
 
-If your Clan configuration uses **variables (vars)** - generated secrets, keys, or configuration values - you **must** run `clan vars upload` before using `nixos-rebuild` directly.
+If your Sept configuration uses **variables (vars)** - generated secrets, keys, or configuration values - you **must** run `sept vars upload` before using `nixos-rebuild` directly.
 
 #### Systems that use vars include
 
@@ -48,7 +48,7 @@ If your Clan configuration uses **variables (vars)** - generated secrets, keys, 
 
 #### Systems that don't need vars
 
-- Basic NixOS configurations without clan-specific services
+- Basic NixOS configurations without sept-specific services
 - Static configurations with hardcoded values
 - Systems using only traditional NixOS secrets management
 
@@ -60,7 +60,7 @@ When you want to use `nixos-rebuild` directly:
 
 ```bash
 # Upload secret vars to the target device
-clan vars upload my-machine
+sept vars upload my-machine
 ```
 
 #### Step 2: Run nixos-rebuild

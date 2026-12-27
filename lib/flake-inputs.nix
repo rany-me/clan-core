@@ -5,7 +5,7 @@
 
     # Example
     ```nix
-    inputOverrides = clanLib.flake-inputs.getOverrides inputs;
+    inputOverrides = septLib.flake-inputs.getOverrides inputs;
     ```
   */
   getOverrides =

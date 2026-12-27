@@ -1,5 +1,5 @@
 {
   imports = [
-    ./clan/flake-module.nix
+    ./sept/flake-module.nix
   ];
 }

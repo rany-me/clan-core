@@ -1,4 +1,4 @@
-# How to Rename a Clan Machine
+# How to Rename a Sept Machine
 
 > [!WARNING]
 > **You probably shouldn't do this**
@@ -15,7 +15,7 @@ Renaming `oldbox` to `newbox`.
 |-------|------|
 | Machine directory | `machines/<name>/` |
 | Vars | `vars/per-machine/<name>/` |
-| Inventory | `clan.nix`, `inventory.machines`, and `inventory.json` |
+| Inventory | `sept.nix`, `inventory.machines`, and `inventory.json` |
 | Other machines | `.nix` files that mention this machine by name |
 | Secrets | `sops/` directories and symlinks |
 
@@ -33,7 +33,7 @@ Zero hits outside the machine's own directory means a simple rename (steps 2 to 
 mv -T machines/oldbox machines/newbox
 ```
 
-Clan discovers machines by directory name.
+Sept discovers machines by directory name.
 
 The `-T` flag prevents `mv` from putting `oldbox` inside an existing `newbox` directory.
 
@@ -78,7 +78,7 @@ In `machines/newbox/configuration.nix`:
 
 ## 5. Update the inventory
 
-Rename the machine in `clan.nix`, and in `inventory.json` if it is listed there:
+Rename the machine in `sept.nix`, and in `inventory.json` if it is listed there:
 
 ```diff
  inventory.machines = {
@@ -105,23 +105,23 @@ git add --all
 ```
 
 ```bash
-clan machines list
+sept machines list
 ```
 
 Verify `newbox` appears and `oldbox` does not.
 
 ## 8. Regenerate vars
 
-After renaming, vars may be out of date. Regenerate them for your entire clan:
+After renaming, vars may be out of date. Regenerate them for your entire sept:
 
 ```bash
-clan vars generate --regenerate
+sept vars generate --regenerate
 ```
 
 Or, if you prefer to limit the scope, regenerate only for the affected machines:
 
 ```bash
-clan vars generate newbox --regenerate
+sept vars generate newbox --regenerate
 ```
 
 > [!NOTE]
@@ -132,7 +132,7 @@ clan vars generate newbox --regenerate
 ## 9. Final verification
 
 ```bash
-clan vars list newbox
+sept vars list newbox
 nix eval .#nixosConfigurations.newbox.config.networking.hostName
 nix eval .#nixosConfigurations.newbox.config.system.build.toplevel.drvPath
 

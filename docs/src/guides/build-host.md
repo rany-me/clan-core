@@ -1,6 +1,6 @@
 # Build Host
 
-`deploy.buildHost` tells Clan to run `nix build` on a different machine than the one it is deploying to. The target host stays out of the build entirely: it only receives the finished system closure and activates it. This guide covers when you want that split, how to configure it, and the second SSH hop it introduces.
+`deploy.buildHost` tells Sept to run `nix build` on a different machine than the one it is deploying to. The target host stays out of the build entirely: it only receives the finished system closure and activates it. This guide covers when you want that split, how to configure it, and the second SSH hop it introduces.
 
 > [!NOTE]
 > **Do I need this?**
@@ -9,7 +9,7 @@
 
 ## Background
 
-By default, `clan machines update <machine>` evaluates your flake on your workstation, then builds and activates on `deploy.targetHost`. Setting `deploy.buildHost` splits that work. Evaluation still runs locally, but the build runs on a separate host. The finished closure is then copied from the build host to the target over a second SSH connection, and activated there.
+By default, `sept machines update <machine>` evaluates your flake on your workstation, then builds and activates on `deploy.targetHost`. Setting `deploy.buildHost` splits that work. Evaluation still runs locally, but the build runs on a separate host. The finished closure is then copied from the build host to the target over a second SSH connection, and activated there.
 
 Common reasons to split them:
 
@@ -17,7 +17,7 @@ Common reasons to split them:
 - The build host has a fast link to a substituter or private cache the target cannot reach.
 - You want to keep build load off a production machine.
 
-Private flake inputs are _not_ a reason to set `buildHost`. Clan evaluates your flake on your workstation, so private repositories are fetched locally and never need to be reachable from the build host. See [Private Flake Inputs](private-inputs.md) for the full setup.
+Private flake inputs are _not_ a reason to set `buildHost`. Sept evaluates your flake on your workstation, so private repositories are fetched locally and never need to be reachable from the build host. See [Private Flake Inputs](private-inputs.md) for the full setup.
 
 > [!WARNING]
 > **Architectures Must Match**
@@ -26,9 +26,9 @@ Private flake inputs are _not_ a reason to set `buildHost`. Clan evaluates your 
 
 ## 1. Set It in the Inventory
 
-Add `deploy.buildHost` alongside `deploy.targetHost` in `clan.nix`:
+Add `deploy.buildHost` alongside `deploy.targetHost` in `sept.nix`:
 
-`clan.nix`:
+`sept.nix`:
 
 ```nix
 inventory.machines.my-machine = {
@@ -51,22 +51,22 @@ A few examples:
 
 ## 2. Or Override from the CLI
 
-For one-off deployments, `clan machines update` accepts `--build-host`:
+For one-off deployments, `sept machines update` accepts `--build-host`:
 
 ```bash
-clan machines update my-machine --build-host root@builder.example.com
+sept machines update my-machine --build-host root@builder.example.com
 ```
 
 Pass `localhost` to force a local build, even if the inventory names a remote builder:
 
 ```bash
-clan machines update my-machine --build-host localhost
+sept machines update my-machine --build-host localhost
 ```
 
 > [!NOTE]
 > **Resolution Order**
 >
-> Clan resolves `buildHost` in this order, highest priority first:
+> Sept resolves `buildHost` in this order, highest priority first:
 >
 > 1. `--build-host` on the command line
 > 2. `inventory.machines.<name>.deploy.buildHost`
@@ -74,11 +74,11 @@ clan machines update my-machine --build-host localhost
 
 ## What Happens During a Deploy
 
-With `buildHost` set, `clan machines update` runs three distinct stages:
+With `buildHost` set, `sept machines update` runs three distinct stages:
 
 1. Your workstation evaluates the flake and uploads the flake source to the build host.
 2. The build host runs `nix build` to produce the system closure.
-3. The build host runs `nix copy` over SSH to the target host, and Clan activates the new system on the target.
+3. The build host runs `nix copy` over SSH to the target host, and Sept activates the new system on the target.
 
 Stage 3 is the one that matters for authentication. The build host opens its own SSH connection to the target, with its own credentials and its own `~/.ssh/known_hosts`. That connection has nothing to do with your workstation's SSH session. It needs:
 
@@ -105,17 +105,17 @@ Host key verification failed.
 error: failed to start SSH connection to '<target-host>'
 ```
 
-The fix is to pass `--host-key-check accept-new` on the first run. Clan forwards it to the nested SSH that the build host opens, so the target's key is recorded on first use:
+The fix is to pass `--host-key-check accept-new` on the first run. Sept forwards it to the nested SSH that the build host opens, so the target's key is recorded on first use:
 
 ```bash
-clan machines update my-machine --host-key-check accept-new
+sept machines update my-machine --host-key-check accept-new
 ```
 
 Subsequent deploys can drop the flag. The mechanism, and a manual alternative using `ssh-keyscan`, are covered in the [Host Key Verification](ssh-agent-forwarding.md#host-key-verification) section of the SSH Agent Forwarding guide.
 
 ## Using `nixos-rebuild` Directly
 
-If you bypass `clan machines update` and call `nixos-rebuild` by hand, the equivalent flag is `--build-host`:
+If you bypass `sept machines update` and call `nixos-rebuild` by hand, the equivalent flag is `--build-host`:
 
 ```bash
 nixos-rebuild switch \
@@ -124,7 +124,7 @@ nixos-rebuild switch \
   --build-host  root@builder.example.com
 ```
 
-Run `clan vars upload my-machine` first if your configuration uses Clan vars. The full workflow is in [NixOS Rebuild](nixos-rebuild.md).
+Run `sept vars upload my-machine` first if your configuration uses Sept vars. The full workflow is in [NixOS Rebuild](nixos-rebuild.md).
 
 ## Troubleshooting
 
@@ -138,7 +138,7 @@ If the build finishes and the deploy then aborts with `Host key verification fai
 
 ### The Build Runs on the Target, Not the Builder
 
-The precedence order has silently fallen through to `targetHost`. Check the `--build-host` flag you passed, then the inventory entry in `clan.nix`. If neither is set, Clan builds on the target by design.
+The precedence order has silently fallen through to `targetHost`. Check the `--build-host` flag you passed, then the inventory entry in `sept.nix`. If neither is set, Sept builds on the target by design.
 
 ### Architecture Mismatch Between Build Host and Target
 
@@ -148,4 +148,4 @@ If the build aborts with a message along the lines of `a 'x86_64-linux' ... is r
 
 - [SSH Agent Forwarding](ssh-agent-forwarding.md) — authenticating the second SSH hop.
 - [Private Flake Inputs](private-inputs.md) — using private Git repositories as flake inputs without shipping credentials to the builder.
-- [NixOS Rebuild](nixos-rebuild.md) — using `nixos-rebuild` directly instead of `clan machines update`.
+- [NixOS Rebuild](nixos-rebuild.md) — using `nixos-rebuild` directly instead of `sept machines update`.

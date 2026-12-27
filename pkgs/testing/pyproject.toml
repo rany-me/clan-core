@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nixos-test-lib"
 version = "1.0.0"
-description = "NixOS test utilities for clan VM testing"
+description = "NixOS test utilities for sept VM testing"
 authors = [
     {name = "Clan Core Team"}
 ]

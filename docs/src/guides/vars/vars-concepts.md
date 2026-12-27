@@ -1,6 +1,6 @@
 # Vars Concepts
 
-## Clan Vars Architecture
+## Sept Vars Architecture
 
 The vars system provides a declarative, reproducible way to manage generated files (especially secrets) in NixOS configurations. This page covers how the pieces fit together.
 
@@ -44,8 +44,8 @@ Secret files are encrypted with sops, see [Encryption Keys](sops/secrets.md). Pu
 
 There are three ways to trigger generation:
 
-1. **Explicitly, before deployment:** running `clan vars generate` creates any missing vars.
-2. **Automatically, during deployment:** any missing vars are generated as part of `clan machines update`.
+1. **Explicitly, before deployment:** running `sept vars generate` creates any missing vars.
+2. **Automatically, during deployment:** any missing vars are generated as part of `sept machines update`.
 3. **On demand, to replace existing values:** passing the `--regenerate` flag forces regeneration of vars that already exist.
 
 ### Deployment Timing with `neededFor`

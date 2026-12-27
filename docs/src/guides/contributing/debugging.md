@@ -1,17 +1,17 @@
 # Debugging
 
-Here are some methods for debugging and testing the Clan CLI
+Here are some methods for debugging and testing the Sept CLI
 
 ## Using a Development Branch
 
-To streamline your development process, I suggest not installing `clan-cli`. Instead, clone the `clan-core` repository and add `clan-core/pkgs/clan-cli/bin` to your PATH to use the checked-out version directly.
+To streamline your development process, I suggest not installing `sept`. Instead, clone the `sept` repository and add `sept/pkgs/sept/bin` to your PATH to use the checked-out version directly.
 
 > [!NOTE]
-> After cloning, navigate to `clan-core/pkgs/clan-cli` and execute `direnv allow` to activate the devshell. This will set up a symlink to nixpkgs at a specific location; without it, `clan-cli` won't function correctly.
+> After cloning, navigate to `sept/pkgs/sept` and execute `direnv allow` to activate the devshell. This will set up a symlink to nixpkgs at a specific location; without it, `sept` won't function correctly.
 
 With this setup, you can easily use [breakpoint()](https://docs.python.org/3/library/pdb.html) to inspect the application's internal state as needed.
 
-This approach is feasible because `clan-cli` only requires a Python interpreter and has no other dependencies.
+This approach is feasible because `sept` only requires a Python interpreter and has no other dependencies.
 
 ```nix
 pkgs.mkShell {
@@ -20,7 +20,7 @@ pkgs.mkShell {
   ];
   shellHook = ''
     export GIT_ROOT="$(git rev-parse --show-toplevel)"
-    export PATH=$PATH:~/Projects/clan-core/pkgs/clan-cli/bin
+    export PATH=$PATH:~/Projects/sept/pkgs/sept/bin
   '';
 }
 ```
@@ -31,19 +31,19 @@ If you encounter a bug in a complex shell script such as `nixos-anywhere`, start
 
 ## The Debug Flag
 
-You can enhance your debugging process with the `--debug` flag in the `clan` command. When you add this flag to any command, it displays all subprocess commands initiated by `clan` in a readable format, along with the source code position that triggered them. This feature makes it easier to understand and trace what's happening under the hood.
+You can enhance your debugging process with the `--debug` flag in the `sept` command. When you add this flag to any command, it displays all subprocess commands initiated by `sept` in a readable format, along with the source code position that triggered them. This feature makes it easier to understand and trace what's happening under the hood.
 
 ```bash
-clan machines list --debug
+sept machines list --debug
 ```
 
 ## VS Code
 
-VS Code makes paths to source code files clickable in the integrated terminal. Combined with the previously mentioned techniques, you can open a Clan in VS Code, execute a command like `clan machines list --debug`, and receive a printed path to the code that initiates the subprocess. With the `Ctrl` key (or `Cmd` on macOS) and a mouse click, you can jump directly to the corresponding line in the code file and add a `breakpoint()` function to it, to inspect the internal state.
+VS Code makes paths to source code files clickable in the integrated terminal. Combined with the previously mentioned techniques, you can open a sept in VS Code, execute a command like `sept machines list --debug`, and receive a printed path to the code that initiates the subprocess. With the `Ctrl` key (or `Cmd` on macOS) and a mouse click, you can jump directly to the corresponding line in the code file and add a `breakpoint()` function to it, to inspect the internal state.
 
 ## Finding Print Messages
 
-To trace the origin of print messages in `clan-cli`, you can enable special debugging features using environment variables:
+To trace the origin of print messages in `sept`, you can enable special debugging features using environment variables:
 
 - Set `TRACE_PRINT=1` to include the source location with each print message:
 
@@ -63,24 +63,24 @@ To trace the origin of print messages in `clan-cli`, you can enable special debu
 
 You can enable more detailed logging for specific components by setting these environment variables:
 
-- `CLAN_DEBUG_NIX_SELECTORS=1`: verbose logs for flake.select operations
-- `CLAN_DEBUG_NIX_PREFETCH=1`: verbose logs for flake.prefetch operations
-- `CLAN_DEBUG_COMMANDS=1`: print the diffed environment of executed commands
-- `CLAN_NO_SELECT_DISK_CACHE=1`: don't use the on-disk select cache (only in-memory cache)
+- `SEPT_DEBUG_NIX_SELECTORS=1`: verbose logs for flake.select operations
+- `SEPT_DEBUG_NIX_PREFETCH=1`: verbose logs for flake.prefetch operations
+- `SEPT_DEBUG_COMMANDS=1`: print the diffed environment of executed commands
+- `SEPT_NO_SELECT_DISK_CACHE=1`: don't use the on-disk select cache (only in-memory cache)
 
 Example:
 
 ```bash
-export CLAN_DEBUG_NIX_SELECTORS=1
-export CLAN_DEBUG_NIX_PREFETCH=1
-export CLAN_DEBUG_COMMANDS=1
+export SEPT_DEBUG_NIX_SELECTORS=1
+export SEPT_DEBUG_NIX_PREFETCH=1
+export SEPT_DEBUG_COMMANDS=1
 ```
 
 These options help you pinpoint the source and context of print messages and debug logs during development.
 
 ## Analyzing Performance
 
-To understand what's causing slow performance, set the environment variable `export CLAN_CLI_PERF=1`. When you complete a Clan command, you'll see a summary of various performance metrics, helping you identify what's taking up time.
+To understand what's causing slow performance, set the environment variable `export SEPT_CLI_PERF=1`. When you complete a Sept command, you'll see a summary of various performance metrics, helping you identify what's taking up time.
 
 ## See all possible packages and tests
 
@@ -92,7 +92,7 @@ nix flake show
 
 Under `checks` you will find all tests that are available. Under `packages` you find all our projects.
 
-You can execute every test separately by following the tree path `nix build .#checks.x86_64-linux.clan-pytest-without-core -L` for example.
+You can execute every test separately by following the tree path `nix build .#checks.x86_64-linux.sept-pytest-without-core -L` for example.
 
 ## Test Locally in Devshell with Breakpoints
 
@@ -101,7 +101,7 @@ To test the CLI locally in a development environment and set breakpoints for deb
 1. Run the following command to execute your tests and allow for debugging with breakpoints:
 
     ```bash
-   cd ./pkgs/clan-cli
+   cd ./pkgs/sept
    pytest -n0 -s --maxfail=1 ./tests/test_nameofthetest.py
     ```
 
@@ -112,11 +112,11 @@ To test the CLI locally in a development environment and set breakpoints for deb
 To run tests in a Nix sandbox:
 
 ```bash
-nix build .#checks.x86_64-linux.clan-pytest-with-core
+nix build .#checks.x86_64-linux.sept-pytest-with-core
 ```
 
 ```bash
-nix build .#checks.x86_64-linux.clan-pytest-without-core
+nix build .#checks.x86_64-linux.sept-pytest-without-core
 ```
 
 ### Inspecting the Nix Sandbox

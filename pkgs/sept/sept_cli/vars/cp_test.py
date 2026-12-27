@@ -1,0 +1,181 @@
+from pathlib import Path
+
+import pytest
+from sept_cli.tests.fixtures_flakes import SeptFlake, create_test_machine_config
+from sept_cli.tests.helpers import cli
+from sept_lib.errors import SeptError
+from sept_lib.flake import Flake
+from sept_lib.machines.machines import Machine
+from sept_lib.vars._types import GeneratorId, PerMachine, Shared
+from sept_lib.vars.get import VarNotFoundError, get_machine_var
+from sept_lib.vars.public_modules import in_repo as in_repo_mod
+from sept_lib.vars.secret_modules import sops
+
+
+def test_cp_command_no_flake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SeptError):
+        cli.run(["vars", "cp", "machine1", "machine2", "var1"])
+
+
+@pytest.mark.broken_on_darwin
+@pytest.mark.with_core
+def test_cp_command_simple(
+    monkeypatch: pytest.MonkeyPatch,
+    flake_with_sops: SeptFlake,
+) -> None:
+    """Copying a public var to a machine that has not generated it yet yields the same value."""
+    flake = flake_with_sops
+
+    machine1_config = flake.machines["machine1"] = create_test_machine_config()
+    generator = machine1_config["sept"]["vars"]["generators"]["generator"]
+    generator["files"]["my_value"]["secret"] = False
+    generator["script"] = 'echo "$RANDOM" > "$out"/my_value'
+
+    # machine 2 is equivalent to machine 1
+    flake.machines["machine2"] = machine1_config
+
+    flake.refresh()
+    monkeypatch.chdir(flake.path)
+
+    cli.run(["vars", "generate", "--flake", str(flake.path), "machine1"])
+    cli.run(
+        [
+            "vars",
+            "cp",
+            "--flake",
+            str(flake.path),
+            "machine1",
+            "machine2",
+            "generator/my_value",
+        ]
+    )
+
+    in_repo_store = in_repo_mod.VarsStore(Flake(str(flake.path)))
+    key_m1 = GeneratorId(name="generator", placement=PerMachine("machine1"))
+    key_m2 = GeneratorId(name="generator", placement=PerMachine("machine2"))
+    assert in_repo_store.get(key_m1, "my_value") == in_repo_store.get(
+        key_m2, "my_value"
+    )
+
+
+@pytest.mark.broken_on_darwin
+@pytest.mark.with_core
+def test_cp_command_secret(
+    monkeypatch: pytest.MonkeyPatch,
+    flake_with_sops: SeptFlake,
+) -> None:
+    """Copying a secret var stores the source value for the destination machine."""
+    flake = flake_with_sops
+
+    for machine in ["machine1", "machine2"]:
+        config = flake.machines[machine] = create_test_machine_config()
+        generator = config["sept"]["vars"]["generators"]["generator"]
+        generator["files"]["my_secret"]["secret"] = True
+        generator["script"] = 'echo -n "$RANDOM$RANDOM" > "$out"/my_secret'
+
+    flake.refresh()
+    monkeypatch.chdir(flake.path)
+
+    cli.run(["vars", "generate", "--flake", str(flake.path), "machine1"])
+    cli.run(
+        [
+            "vars",
+            "cp",
+            "--flake",
+            str(flake.path),
+            "machine1",
+            "machine2",
+            "generator/my_secret",
+        ]
+    )
+
+    flake_obj = Flake(str(flake.path))
+    src_value = get_machine_var(
+        Machine(name="machine1", flake=flake_obj), "generator/my_secret"
+    ).value
+    dest_value = get_machine_var(
+        Machine(name="machine2", flake=flake_obj), "generator/my_secret"
+    ).value
+    assert dest_value == src_value
+
+    dest_key = GeneratorId(name="generator", placement=PerMachine("machine2"))
+    store = sops.SecretStore(flake_obj)
+    assert store.machine_has_access(dest_key, "my_secret", "machine2")
+    assert not store.machine_has_access(dest_key, "my_secret", "machine1")
+
+
+@pytest.mark.broken_on_darwin
+@pytest.mark.with_core
+def test_cp_command_fails_if_dest_does_not_have_generator(
+    monkeypatch: pytest.MonkeyPatch,
+    flake_with_sops: SeptFlake,
+) -> None:
+    """Copying fails if the destination machine does not have the generator."""
+    flake = flake_with_sops
+
+    machine1_config = flake.machines["machine1"] = create_test_machine_config()
+    generator = machine1_config["sept"]["vars"]["generators"]["generator"]
+    generator["files"]["my_value"]["secret"] = False
+    generator["script"] = 'echo "$RANDOM" > "$out"/my_value'
+
+    # machine 2 initialized without the generator
+    flake.machines["machine2"] = create_test_machine_config()
+
+    flake.refresh()
+    monkeypatch.chdir(flake.path)
+
+    cli.run(["vars", "generate", "--flake", str(flake.path), "machine1"])
+
+    with pytest.raises(VarNotFoundError):
+        cli.run(
+            [
+                "vars",
+                "cp",
+                "--flake",
+                str(flake.path),
+                "machine1",
+                "machine2",
+                "generator/my_value",
+            ]
+        )
+
+
+@pytest.mark.broken_on_darwin
+@pytest.mark.with_core
+def test_cp_command_rejects_shared_var(
+    monkeypatch: pytest.MonkeyPatch,
+    flake_with_sops: SeptFlake,
+) -> None:
+    """Copying a var shared by both machines is rejected and leaves the value untouched."""
+    flake = flake_with_sops
+
+    machine1_config = flake.machines["machine1"] = create_test_machine_config()
+    generator = machine1_config["sept"]["vars"]["generators"]["generator"]
+    generator["share"] = True
+    generator["files"]["my_value"]["secret"] = False
+    generator["script"] = 'echo "$RANDOM" > "$out"/my_value'
+    flake.machines["machine2"] = machine1_config
+
+    flake.refresh()
+    monkeypatch.chdir(flake.path)
+
+    cli.run(["vars", "generate", "--flake", str(flake.path)])
+    in_repo_store = in_repo_mod.VarsStore(Flake(str(flake.path)))
+    key = GeneratorId(name="generator", placement=Shared())
+    value_before = in_repo_store.get(key, "my_value")
+
+    with pytest.raises(SeptError, match="is shared"):
+        cli.run(
+            [
+                "vars",
+                "cp",
+                "--flake",
+                str(flake.path),
+                "machine1",
+                "machine2",
+                "generator/my_value",
+            ]
+        )
+    assert in_repo_store.get(key, "my_value") == value_before

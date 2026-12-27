@@ -1,8 +1,8 @@
 # Contributing
 
-This guide walks you through setting up a Clan development environment from scratch. By the end you will have a working checkout, a devshell that provides the `clan` CLI, and pre-commit hooks that keep your changes formatted.
+This guide walks you through setting up a Sept development environment from scratch. By the end you will have a working checkout, a devshell that provides the `sept` CLI, and pre-commit hooks that keep your changes formatted.
 
-Clan supports development on Linux and macOS.
+Sept supports development on Linux and macOS.
 
 > [!NOTE]
 > **How changes get tested**
@@ -13,20 +13,20 @@ Clan supports development on Linux and macOS.
 
 If you do not have them yet, install [Nix](https://nixos.org/download/) and [direnv](https://direnv.net/docs/installation.html). Continue once `nix --version` works and direnv is hooked into your shell.
 
-## 2. Fork and clone clan-core
+## 2. Fork and clone sept
 
-Fork [clan-core](https://github.com/rany-me/clan-core) on GitHub. Clone your fork, then add the upstream remote so you can pull in changes from `main`:
+Fork [sept](https://github.com/rany-me/sept) on GitHub. Clone your fork, then add the upstream remote so you can pull in changes from `main`:
 
 ```bash
-git remote add upstream https://github.com/rany-me/clan-core.git
+git remote add upstream https://github.com/rany-me/sept.git
 ```
 
 ## 3. Activate the devshell
 
-`cd` into the directory that corresponds to the area you are working on and allow its `.envrc`. For most CLI work, that is `pkgs/clan-cli`:
+`cd` into the directory that corresponds to the area you are working on and allow its `.envrc`. For most CLI work, that is `pkgs/sept`:
 
 ```bash
-cd clan-core/pkgs/clan-cli
+cd sept/pkgs/sept
 direnv allow
 ```
 
@@ -36,7 +36,7 @@ On the first `direnv allow` you will usually see a message like this:
 direnv: error .envrc is blocked. Run `direnv allow` to approve its content
 ```
 
-`direnv allow` approves the `.envrc` so that direnv can execute it on every entry. The devshell brings in every tool you need (`clan`, Python, formatters, test runners) and sets up the symlinks that let `clan-cli` run from the checkout. From now on, entering the directory re-enters the devshell automatically.
+`direnv allow` approves the `.envrc` so that direnv can execute it on every entry. The devshell brings in every tool you need (`sept`, Python, formatters, test runners) and sets up the symlinks that let `sept` run from the checkout. From now on, entering the directory re-enters the devshell automatically.
 
 ## 4. (Optional) Install the pre-commit hook
 
@@ -60,13 +60,13 @@ The documentation is plain Markdown in `docs/src/`, meant to be read on GitHub. 
 
 ## Overriding related projects for local development
 
-Clan depends on several sibling projects that you may want to patch alongside your changes:
+Sept depends on several sibling projects that you may want to patch alongside your changes:
 
 - [nixos-facter](https://github.com/nix-community/nixos-facter)
 - [nixos-anywhere](https://github.com/nix-community/nixos-anywhere)
 - [disko](https://github.com/nix-community/disko)
 
-If your fix touches one of these, clone it locally and point Clan at your checkout instead of the pinned version. For example, `clan-cli` invokes `nixos-anywhere` like this:
+If your fix touches one of these, clone it locally and point Sept at your checkout instead of the pinned version. For example, `sept` invokes `nixos-anywhere` like this:
 
 ```python
 run(

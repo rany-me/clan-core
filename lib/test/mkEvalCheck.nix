@@ -10,7 +10,7 @@
     name: the eval check name (will be prefixed with "evalCheck-" in legacyPackages)
     system: the system string (e.g. "x86_64-linux")
     flakeAttr: the full "--flake <src>#legacyPackages.<system>.<attr>" argument to nix-unit
-    inputOverrides: input override flags from clanLib.flake-inputs.getOverrides
+    inputOverrides: input override flags from septLib.flake-inputs.getOverrides
 */
 {
   pkgs,

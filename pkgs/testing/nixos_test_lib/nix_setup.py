@@ -76,7 +76,7 @@ def fixup_passwd_group() -> None:
     """Bind-mount minimal /etc/passwd and /etc/group with a real nixbld user and group.
 
     Nix build sandboxes ship a /etc/passwd where both root and nixbld map to uid 0,
-    and a /etc/group where nixbld has no members. Nix (and clan-cli) refuse to work
+    and a /etc/group where nixbld has no members. Nix (and sept) refuse to work
     in that state with "the build users group 'nixbld' has no members". The old
     custom container-test-driver patched this up; upstream nspawn does not.
 
@@ -160,7 +160,7 @@ def setup_nix_in_nix(
     os.environ["NIX_STATE_DIR"] = f"{temp_dir}/nix"
     os.environ["NIX_CONF_DIR"] = f"{temp_dir}/etc"
     os.environ["IN_NIX_SANDBOX"] = "1"
-    os.environ["CLAN_TEST_STORE"] = f"{temp_dir}/store"
+    os.environ["SEPT_TEST_STORE"] = f"{temp_dir}/store"
     os.environ["LOCK_NIX"] = f"{temp_dir}/nix_lock"
 
     # Create necessary directories
@@ -229,14 +229,14 @@ def setup_nix_in_nix(
 
 def prepare_test_flake(
     temp_dir: str,
-    clan_core_for_checks: str,
+    sept_src_for_checks: str,
     closure_info: str,
 ) -> tuple[Path, Path]:
     """Set up Nix store and copy test flake to temporary directory
 
     Args:
         temp_dir: Temporary directory
-        clan_core_for_checks: Path to clan-core-for-checks
+        sept_src_for_checks: Path to sept-for-checks
         closure_info: Path to closure info for Nix store setup
 
     Returns:
@@ -247,6 +247,6 @@ def prepare_test_flake(
 
     # Copy test flake
     flake_dir = Path(temp_dir) / "test-flake"
-    subprocess.run(["cp", "-r", clan_core_for_checks, flake_dir], check=True)
+    subprocess.run(["cp", "-r", sept_src_for_checks, flake_dir], check=True)
     subprocess.run(["chmod", "-R", "+w", flake_dir], check=True)
     return flake_dir, store_dir

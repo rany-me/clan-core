@@ -24,7 +24,7 @@
     in
     {
       devShells.default = pkgs.mkShell {
-        name = "clan";
+        name = "sept";
         packages = [
           select-shell
           pkgs.nix-unit
@@ -37,7 +37,7 @@
           export PRJ_ROOT=$(git rev-parse --show-toplevel)
 
           # vendoring / needed for impure tests
-          ln -sfT ${self'.packages.clan-cli.runtimeDepsFlake} "$PRJ_ROOT/pkgs/clan-cli/clan_lib/runtime-deps"
+          ln -sfT ${self'.packages.sept.runtimeDepsFlake} "$PRJ_ROOT/pkgs/sept/sept_lib/runtime-deps"
         '';
       };
     };

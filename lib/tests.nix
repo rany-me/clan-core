@@ -1,6 +1,6 @@
 {
   lib,
-  clan-core,
+  flake,
 }:
 let
   # Shallowly force all attribute values to be evaluated.
@@ -8,14 +8,14 @@ let
     _acc: _name: value:
     lib.seq value true
   ) true;
-  inherit (clan-core.clanLib) clan;
+  inherit (flake.septLib) sept;
 in
 #######
 {
   autoloading = import ./dir_test.nix { inherit lib; };
   test_missing_self =
     let
-      eval = clan {
+      eval = sept {
         meta.name = "test";
         directory = ./.;
       };
@@ -27,7 +27,7 @@ in
 
   test_only_required =
     let
-      eval = clan {
+      eval = sept {
         self = {
           inputs = { };
           outPath = ./.;
@@ -42,7 +42,7 @@ in
 
   test_all_simple =
     let
-      eval = clan {
+      eval = sept {
         self = {
           inputs = { };
         };
@@ -58,7 +58,7 @@ in
 
   test_single_letter_domain =
     let
-      eval = clan {
+      eval = sept {
         self = {
           inputs = { };
         };
@@ -74,7 +74,7 @@ in
 
   test_fn_simple =
     let
-      eval = clan {
+      eval = sept {
         self = {
           inputs = { };
         };
@@ -83,36 +83,36 @@ in
       };
     in
     {
-      expr = lib.isAttrs eval.config.clanInternals;
+      expr = lib.isAttrs eval.config.septInternals;
       expected = true;
     };
 
   # What the CLI reads
-  test_clan_internals =
+  test_sept_internals =
     let
-      eval = clan {
+      eval = sept {
         self = {
           inputs = { };
           outPath = ./.;
         };
-        directory = ./clan;
+        directory = ./sept;
         meta.name = "test";
         secrets.age.plugins = [ "age-plugin-yubikey" ];
         inventory.machines.jon.deploy.targetHost = "root@jon";
         machines.jon.nixpkgs.hostPlatform = "x86_64-linux";
       };
-      inherit (eval.config) clanInternals;
+      inherit (eval.config) septInternals;
     in
     {
       expr = {
-        inherit (clanInternals) relativeDirectory;
-        inherit (clanInternals.secrets.age) plugins;
-        inherit (clanInternals.inventory) machines;
+        inherit (septInternals) relativeDirectory;
+        inherit (septInternals.secrets.age) plugins;
+        inherit (septInternals.inventory) machines;
         # Built for the machine the CLI runs on, whatever the host's platform
-        system = clanInternals.machines.aarch64-linux.jon.pkgs.stdenv.hostPlatform.system;
+        system = septInternals.machines.aarch64-linux.jon.pkgs.stdenv.hostPlatform.system;
       };
       expected = {
-        relativeDirectory = "clan";
+        relativeDirectory = "sept";
         plugins = [ "age-plugin-yubikey" ];
         machines.jon = {
           deploy = {
@@ -129,7 +129,7 @@ in
   # Machines can be imported by the user, for example into tests
   test_machines_are_modules =
     let
-      eval = clan {
+      eval = sept {
         self = {
           inputs = { };
         };
@@ -140,12 +140,12 @@ in
     in
     {
       expr = builtins.attrNames eval.config.nixosModules;
-      expected = [ "clan-machine-jon" ];
+      expected = [ "sept-machine-jon" ];
     };
 
-  test_clan_all_machines =
+  test_sept_all_machines =
     let
-      eval = clan {
+      eval = sept {
         self = {
           inputs = { };
         };
@@ -164,9 +164,9 @@ in
       ];
     };
 
-  test_clan_specialArgs =
+  test_sept_specialArgs =
     let
-      eval = clan {
+      eval = sept {
         self = {
           inputs = { };
         };
@@ -186,9 +186,9 @@ in
       expected = "dream2nix";
     };
 
-  test_clan_check_simple_fail =
+  test_sept_check_simple_fail =
     let
-      eval = clan {
+      eval = sept {
         checks.constFail = {
           assertion = false;
           message = "This is a constant failure";
@@ -201,9 +201,9 @@ in
       expectedError.type = "ThrownError";
       expectedError.msg = "This is a constant failure";
     };
-  test_clan_check_simple_pass =
+  test_sept_check_simple_pass =
     let
-      eval = clan {
+      eval = sept {
         checks.constFail = {
           assertion = true;
           message = "This is a constant success";
@@ -216,9 +216,9 @@ in
       expected = 42;
     };
 
-  test_clan_all_machines_laziness =
+  test_sept_all_machines_laziness =
     let
-      eval = clan {
+      eval = sept {
         self = {
           inputs = { };
         };

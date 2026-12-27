@@ -29,15 +29,15 @@
                         self = flake // {
                           outPath = ./.;
                         };
-                        clan-core = self;
+                        sept = self;
                         systems = systemsFile;
                       }
                     );
                   in
                   flake;
 
-                clan-core-flake = self.filter {
-                  name = "clan-core-flake-filtered";
+                sept-flake = self.filter {
+                  name = "sept-flake-filtered";
                   include = [
                     "flake.nix"
                     "flake.lock"
@@ -59,21 +59,21 @@
                         --extra-experimental-features 'nix-command flakes' \
                         --override-input nixpkgs ${self.inputs.nixpkgs} \
                         --override-input systems 'path://${systemsFile}' \
-                        --override-input clan-core ${clan-core-flake} \
-                        --override-input clan-core/flake-parts ${self.inputs.flake-parts} \
-                        --override-input clan-core/treefmt-nix ${self.inputs.treefmt-nix} \
-                        --override-input clan-core/nix-select ${self.inputs.nix-select} \
-                        --override-input clan-core/sops-nix ${self.inputs.sops-nix} \
-                        --override-input clan-core/disko ${self.inputs.disko} \
-                        --override-input clan-core/systems ${self.inputs.systems}
+                        --override-input sept ${sept-flake} \
+                        --override-input sept/flake-parts ${self.inputs.flake-parts} \
+                        --override-input sept/treefmt-nix ${self.inputs.treefmt-nix} \
+                        --override-input sept/nix-select ${self.inputs.nix-select} \
+                        --override-input sept/sops-nix ${self.inputs.sops-nix} \
+                        --override-input sept/disko ${self.inputs.disko} \
+                        --override-input sept/systems ${self.inputs.systems}
                     '';
               in
-              self.clanLib.test.baseTest (
+              self.septLib.test.baseTest (
                 { config, ... }:
                 let
                   closureInfo = pkgs.closureInfo {
                     rootPaths = [
-                      self.packages.${system}.clan-cli-full
+                      self.packages.${system}.sept-full
                       testFlake.nixosConfigurations.machine.config.system.build.toplevel.drvPath
                       config.nodes.machine.system.build.toplevel.drvPath
                       pkgs.stdenv.drvPath
@@ -93,7 +93,7 @@
                   name = "update";
 
                   nodes.machine = {
-                    imports = [ testFlake.nixosModules.clan-machine-machine ];
+                    imports = [ testFlake.nixosModules.sept-machine-machine ];
                     virtualisation.additionalPaths = [ closureInfo ];
                   };
 
@@ -109,7 +109,7 @@
                         pkgs.openssh
                         pkgs.rsync
                         pkgs.nix-diff
-                        self.packages.${pkgs.stdenv.hostPlatform.system}.clan-cli-full
+                        self.packages.${pkgs.stdenv.hostPlatform.system}.sept-full
                       ];
                     in
                     ''
@@ -136,7 +136,7 @@
                               "${flakeForSandbox}",
                               "${closureInfo}"
                           )
-                          (flake_dir / ".clan-flake").write_text("")  # Ensure .clan-flake exists
+                          (flake_dir / ".sept-flake").write_text("")  # Ensure .sept-flake exists
 
                           os.environ["HOME"] = temp_dir
 
@@ -197,7 +197,7 @@
                               "mkdir -p /root/.ssh && chmod 700 /root/.ssh && echo \"$(cat \"${../assets/ssh/privkey}\")\" > /root/.ssh/id_ed25519 && chmod 600 /root/.ssh/id_ed25519",
                           ], check=True)
 
-                          # install the clan-cli package into the VM's Nix store
+                          # install the sept package into the VM's Nix store
                           subprocess.run(
                             [
                                 "nix",
@@ -207,7 +207,7 @@
                                 "--to",
                                 "ssh://root@localhost",
                                 "--no-check-sigs",
-                                "${self.packages.${pkgs.stdenv.hostPlatform.system}.clan-cli-full}",
+                                "${self.packages.${pkgs.stdenv.hostPlatform.system}.sept-full}",
                                 "--extra-experimental-features", "nix-command flakes",
                             ],
                             check=True,
@@ -224,20 +224,20 @@
                               "-o", "UserKnownHostsFile=/dev/null",
                               "-o", "StrictHostKeyChecking=no",
                               "root@localhost",
-                              "${self.packages.${pkgs.stdenv.hostPlatform.system}.clan-cli-full}/bin/clan",
+                              "${self.packages.${pkgs.stdenv.hostPlatform.system}.sept-full}/bin/sept",
                               "vars",
                               "keygen",
                               "--flake", "/flake",
                           ], check=True)
 
-                          # Run ssh on the host to run the clan update command via --build-host local
+                          # Run ssh on the host to run the sept update command via --build-host local
                           subprocess.run([
                               "ssh",
                               "-p", str(ssh_port),
                               "-o", "UserKnownHostsFile=/dev/null",
                               "-o", "StrictHostKeyChecking=no",
                               "root@localhost",
-                              "${self.packages.${pkgs.stdenv.hostPlatform.system}.clan-cli-full}/bin/clan",
+                              "${self.packages.${pkgs.stdenv.hostPlatform.system}.sept-full}/bin/sept",
                               "machines",
                               "update",
                               "--debug",
@@ -264,15 +264,15 @@
 
                           # Generate sops keys
                           subprocess.run([
-                              "clan",
+                              "sept",
                               "vars",
                               "keygen",
                               "--flake", flake_dir,
                           ], check=True)
 
-                          # Run clan update command
+                          # Run sept update command
                           cmd: list[str] = [
-                              "clan",
+                              "sept",
                               "machines",
                               "update",
                               "--debug",
@@ -298,9 +298,9 @@
                           }
                           """)
 
-                          # Run clan update command with --build-host
+                          # Run sept update command with --build-host
                           subprocess.run([
-                              "clan",
+                              "sept",
                               "machines",
                               "update",
                               "--debug",
@@ -328,9 +328,9 @@
                           }
                           """)
 
-                          # Run clan update — expect failure due to inhibitors.
+                          # Run sept update — expect failure due to inhibitors.
                           result = subprocess.run([
-                              "clan",
+                              "sept",
                               "machines",
                               "update",
                               "--debug",
@@ -365,7 +365,7 @@
                           os.environ["NIXOS_NO_CHECK"] = "1"
                           try:
                               subprocess.run([
-                                  "clan",
+                                  "sept",
                                   "machines",
                                   "update",
                                   "--debug",

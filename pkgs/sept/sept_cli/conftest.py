@@ -1,0 +1,16 @@
+pytest_plugins = [
+    "sept_cli.tests.temporary_dir",
+    "sept_cli.tests.root",
+    "sept_cli.tests.age_keys",
+    "sept_cli.tests.git_repo",
+    "sept_cli.tests.sshd",
+    "sept_cli.tests.command",
+    "sept_cli.tests.ports",
+    "sept_cli.tests.hosts",
+    "sept_cli.tests.runtime",
+    "sept_cli.tests.fixtures_flakes",
+    "sept_cli.tests.stdout",
+    "sept_lib.fixtures.flake_hooks",
+    "sept_lib.fixtures.flakes.flakes",
+    "sept_lib.fixtures.nix_sandbox_mock",
+]

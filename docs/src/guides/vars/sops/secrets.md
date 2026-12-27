@@ -10,7 +10,7 @@ Each secret is encrypted for two kinds of keys:
 ## Create Your Key
 
 ```bash
-clan vars keygen
+sept vars keygen
 ```
 
 This looks for an age key in `$SOPS_AGE_KEY`, `$SOPS_AGE_KEY_FILE` and the `keys.txt` of sops, and generates one if there is none. It then adds the public key to `sops/users/<name>/`, where `<name>` is your login name unless you pass `--user`.
@@ -38,7 +38,7 @@ For keys on a hardware token, see [Age Plugins](age-plugins.md).
 To add another user, create `sops/users/<name>/key.json`. After changing any key, encrypt the secrets again:
 
 ```bash
-clan vars fix
+sept vars fix
 ```
 
 > [!IMPORTANT]
@@ -46,12 +46,12 @@ clan vars fix
 
 ## Machine Keys
 
-Clan generates a key for a machine when it first needs one. The private half is stored in `sops/secrets/<machine>-age.key/`, encrypted for the users, and uploaded when you deploy.
+Sept generates a key for a machine when it first needs one. The private half is stored in `sops/secrets/<machine>-age.key/`, encrypted for the users, and uploaded when you deploy.
 
 To use the SSH host key of the machine instead, add its age form before generating vars:
 
 ```bash
-clan vars add-machine-key my-machine \
+sept vars add-machine-key my-machine \
   "$(ssh-keyscan -t ed25519 server.example.com | nix run nixpkgs#ssh-to-age)"
 ```
 

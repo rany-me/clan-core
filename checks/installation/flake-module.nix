@@ -15,7 +15,7 @@ let
           self = flake // {
             outPath = flakeDir;
           };
-          clan-core = self;
+          sept = self;
           systems = builtins.toFile "flake.systems.nix" ''
             [ "x86_64-linux" "aarch64-linux" ]
           '';
@@ -29,7 +29,7 @@ let
   testFlake = importFlake ./.;
 in
 {
-  # Ensures `clan machines install` works without a hardware config.
+  # Ensures `sept machines install` works without a hardware config.
   #
   # If this starts failing, `facter.json` may be out of date.
   # Get a fresh one by adding this to the installation test:
@@ -41,8 +41,8 @@ in
       ...
     }:
     let
-      clan-core-flake-filtered = self.filter {
-        name = "clan-core-flake-filtered";
+      sept-flake-filtered = self.filter {
+        name = "sept-flake-filtered";
         include = [
           "flake.nix"
           "flake.lock"
@@ -66,16 +66,16 @@ in
             export HOME=$(mktemp -d)
             nix flake lock $out \
               --extra-experimental-features 'nix-command flakes' \
-              --override-input clan-core ${clan-core-flake-filtered} \
+              --override-input sept ${sept-flake-filtered} \
               --override-input nixpkgs ${self.inputs.nixpkgs} \
               --override-input systems 'path://${systemsFile}' \
-              --override-input clan-core/nixpkgs ${self.inputs.nixpkgs} \
-              --override-input clan-core/flake-parts ${self.inputs.flake-parts} \
-              --override-input clan-core/treefmt-nix ${self.inputs.treefmt-nix} \
-              --override-input clan-core/nix-select ${self.inputs.nix-select} \
-              --override-input clan-core/sops-nix ${self.inputs.sops-nix} \
-              --override-input clan-core/disko ${self.inputs.disko} \
-              --override-input clan-core/systems ${self.inputs.systems}
+              --override-input sept/nixpkgs ${self.inputs.nixpkgs} \
+              --override-input sept/flake-parts ${self.inputs.flake-parts} \
+              --override-input sept/treefmt-nix ${self.inputs.treefmt-nix} \
+              --override-input sept/nix-select ${self.inputs.nix-select} \
+              --override-input sept/sops-nix ${self.inputs.sops-nix} \
+              --override-input sept/disko ${self.inputs.disko} \
+              --override-input sept/systems ${self.inputs.systems}
           '';
 
       machineFor = name: testFlake.nixosConfigurations.${name};
@@ -83,7 +83,7 @@ in
       hostMachine = machineFor "test-install-machine-${pkgs.stdenv.hostPlatform.system}";
 
       # Packages that must be fully realizable inside the offline test store.
-      # The install phase runs `clan machines install`, which builds the system
+      # The install phase runs `sept machines install`, which builds the system
       # closure ON the target VM (no network). Building these requires all of
       # their outputs (docs/dev too) plus their sources, none of which appear
       # in a runtime closure — so seed every output explicitly.
@@ -131,7 +131,7 @@ in
       # vm-test-run-test-installation-> server # [test-install-machine] + step 'Done!'
       # vm-test-run-test-installation-> server # [test-install-machine] + echo '### Done! ###'
       # vm-test-run-test-installation-> server # [test-install-machine] + rm -rf /tmp/tmp.qb16EAq7hJ
-      # vm-test-run-test-installation-> (finished: must succeed: clan machines install --debug --flake test-flake --yes test-install-machine --target-host root@installer --update-hardware-config nixos-facter >&2, in 154.62 seconds)
+      # vm-test-run-test-installation-> (finished: must succeed: sept machines install --debug --flake test-flake --yes test-install-machine --target-host root@installer --update-hardware-config nixos-facter >&2, in 154.62 seconds)
       # vm-test-run-test-installation-> target: starting vm
       # vm-test-run-test-installation-> target: QEMU running (pid 144)
       # vm-test-run-test-installation-> target: waiting for unit multi-user.target
@@ -140,29 +140,29 @@ in
       # vm-test-run-test-installation-> target:   To debug, enter the VM and run 'systemctl status backdoor.service'.
       checks =
         let
-          installTestClanCli = self.packages.${pkgs.stdenv.hostPlatform.system}.clan-cli-full;
+          installTestSeptCli = self.packages.${pkgs.stdenv.hostPlatform.system}.sept-full;
         in
         pkgs.lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && !pkgs.stdenv.hostPlatform.isAarch64) {
           /*
-            Test: Complete Clan machine installation workflow
+            Test: Complete Sept machine installation workflow
 
-            This integration test validates the full end-to-end installation process for a Clan machine
+            This integration test validates the full end-to-end installation process for a Sept machine
             starting from a fresh system without any pre-existing hardware configuration.
 
             Test flow:
 
             1. VM Setup: Spawns a target VM running in a NixOS installer environment
 
-            2. Hardware Detection: Executes `clan machines init-hardware-config` to:
+            2. Hardware Detection: Executes `sept machines init-hardware-config` to:
                - Detect hardware via SSH connection to the target
                - Generate facter.json with hardware information
                - Create initial machine configuration
 
-            3. Encryption Setup: Runs `clan vars keygen` to generate:
+            3. Encryption Setup: Runs `sept vars keygen` to generate:
                - SOPS encryption keys for secret management
                - Machine-specific key material
 
-            4. Full Installation: Executes `clan machines install` which performs:
+            4. Full Installation: Executes `sept machines install` which performs:
                - Disk partitioning using disko (tests partitioning-time secrets)
                - NixOS system installation with the generated config
                - Secret deployment for both partitioning and activation phases
@@ -177,13 +177,13 @@ in
 
             - Validates the most common deployment scenario: installing on bare metal/VMs
               without pre-existing hardware configuration files
-            - Tests the integration between clan CLI, nixos-anywhere, disko, and sops
+            - Tests the integration between sept CLI, nixos-anywhere, disko, and sops
             - Ensures secrets are properly deployed at the right stages (partitioning vs activation)
             - Verifies that hardware auto-detection (facter) works correctly
 
             Note: Uses Nix 2.30 to work around chmod permission issues in Nix 2.31+
           */
-          nixos-test-installation = self.clanLib.test.baseTest {
+          nixos-test-installation = self.septLib.test.baseTest {
             name = "installation";
             nodes.target = (import ./test-helpers.nix { inherit lib pkgs self; }).target;
             extraPythonPackages = _p: [
@@ -238,9 +238,9 @@ in
                       "${../assets/ssh/privkey}"
                   )
 
-                  # Run clan init-hardware-config from host using port forwarding
-                  clan_cmd = [
-                      "${self.packages.${pkgs.stdenv.hostPlatform.system}.clan-cli-full}/bin/clan",
+                  # Run sept init-hardware-config from host using port forwarding
+                  sept_cmd = [
+                      "${self.packages.${pkgs.stdenv.hostPlatform.system}.sept-full}/bin/sept",
                       "machines",
                       "init-hardware-config",
                       "--debug",
@@ -249,25 +249,25 @@ in
                       "--host-key-check", "none",
                       "--target-host", f"nonrootuser@localhost:{ssh_conn.host_port}",
                       "-i", ssh_conn.ssh_key,
-                      "--option", "store", os.environ['CLAN_TEST_STORE']
+                      "--option", "store", os.environ['SEPT_TEST_STORE']
                   ]
-                  subprocess.run(clan_cmd, check=True)
+                  subprocess.run(sept_cmd, check=True)
 
-                  # Run clan vars keygen to generate sops keys
-                  print("Starting 'clan vars keygen'...")
-                  clan_cmd = [
-                      "${installTestClanCli}/bin/clan",
+                  # Run sept vars keygen to generate sops keys
+                  print("Starting 'sept vars keygen'...")
+                  sept_cmd = [
+                      "${installTestSeptCli}/bin/sept",
                       "vars",
                       "keygen",
                       "--debug",
                       "--flake", str(flake_dir),
                   ]
-                  subprocess.run(clan_cmd, check=True)
+                  subprocess.run(sept_cmd, check=True)
 
-                  # Run clan install from host using port forwarding
-                  print("Starting 'clan machines install'...")
-                  clan_cmd = [
-                      "${installTestClanCli}/bin/clan",
+                  # Run sept install from host using port forwarding
+                  print("Starting 'sept machines install'...")
+                  sept_cmd = [
+                      "${installTestSeptCli}/bin/sept",
                       "machines",
                       "install",
                       "--phases", "disko,install",
@@ -277,11 +277,11 @@ in
                       "test-install-machine-without-system",
                       "--target-host", f"nonrootuser@localhost:{ssh_conn.host_port}",
                       "-i", ssh_conn.ssh_key,
-                      "--option", "store", os.environ['CLAN_TEST_STORE'],
+                      "--option", "store", os.environ['SEPT_TEST_STORE'],
                       "--update-hardware-config", "nixos-facter",
                       "--no-persist-state",
                   ]
-                  subprocess.run(clan_cmd, check=True)
+                  subprocess.run(sept_cmd, check=True)
 
               # Shutdown the installer machine gracefully
               try:
@@ -299,7 +299,7 @@ in
             '';
           } { inherit pkgs self; };
 
-          nixos-test-update-hardware-configuration = self.clanLib.test.baseTest {
+          nixos-test-update-hardware-configuration = self.septLib.test.baseTest {
             name = "update-hardware-configuration";
             nodes.target = (import ./test-helpers.nix { inherit lib pkgs self; }).target;
             extraPythonPackages = _p: [
@@ -339,8 +339,8 @@ in
                   assert not os.path.exists(facter_file), "facter.json should not exist initially"
 
                   # Test facter backend
-                  clan_cmd = [
-                      "${self.packages.${pkgs.stdenv.hostPlatform.system}.clan-cli-full}/bin/clan",
+                  sept_cmd = [
+                      "${self.packages.${pkgs.stdenv.hostPlatform.system}.sept-full}/bin/sept",
                       "machines",
                       "update-hardware-config",
                       "--debug",
@@ -348,23 +348,23 @@ in
                       "--host-key-check", "none",
                       "test-install-machine-without-system",
                       "-i", ssh_conn.ssh_key,
-                      "--option", "store", os.environ['CLAN_TEST_STORE'],
+                      "--option", "store", os.environ['SEPT_TEST_STORE'],
                       "--target-host", f"nonrootuser@localhost:{ssh_conn.host_port}",
                       "--yes"
                   ]
 
-                  result = subprocess.run(clan_cmd, capture_output=True, cwd=flake_dir)
+                  result = subprocess.run(sept_cmd, capture_output=True, cwd=flake_dir)
                   if result.returncode != 0:
-                      print(f"Clan update-hardware-config failed: {result.stderr.decode()}")
-                      raise Exception(f"Clan update-hardware-config failed with return code {result.returncode}")
+                      print(f"Sept update-hardware-config failed: {result.stderr.decode()}")
+                      raise Exception(f"Sept update-hardware-config failed with return code {result.returncode}")
 
                   facter_without_system_file = os.path.join(flake_dir, "machines/test-install-machine-without-system/facter.json")
                   assert os.path.exists(facter_without_system_file), "facter.json should exist after update"
                   os.remove(facter_without_system_file)
 
                   # Test nixos-generate-config backend
-                  clan_cmd = [
-                      "${self.packages.${pkgs.stdenv.hostPlatform.system}.clan-cli-full}/bin/clan",
+                  sept_cmd = [
+                      "${self.packages.${pkgs.stdenv.hostPlatform.system}.sept-full}/bin/sept",
                       "machines",
                       "update-hardware-config",
                       "--debug",
@@ -373,16 +373,16 @@ in
                       "--flake", ".",
                       "test-install-machine-without-system",
                       "-i", ssh_conn.ssh_key,
-                      "--option", "store", os.environ['CLAN_TEST_STORE'],
+                      "--option", "store", os.environ['SEPT_TEST_STORE'],
                       "--target-host",
                       f"nonrootuser@localhost:{ssh_conn.host_port}",
                       "--yes"
                   ]
 
-                  result = subprocess.run(clan_cmd, capture_output=True, cwd=flake_dir)
+                  result = subprocess.run(sept_cmd, capture_output=True, cwd=flake_dir)
                   if result.returncode != 0:
-                      print(f"Clan update-hardware-config (nixos-generate-config) failed: {result.stderr.decode()}")
-                      raise Exception(f"Clan update-hardware-config failed with return code {result.returncode}")
+                      print(f"Sept update-hardware-config (nixos-generate-config) failed: {result.stderr.decode()}")
+                      raise Exception(f"Sept update-hardware-config failed with return code {result.returncode}")
 
                   hw_config_without_system_file = os.path.join(flake_dir, "machines/test-install-machine-without-system/hardware-configuration.nix")
                   assert os.path.exists(hw_config_without_system_file), "hardware-configuration.nix should exist after update"

@@ -13,7 +13,7 @@ disable = [
 exclude = [
     ".git",
     "node_modules",
-    "pkgs/clan-cli/clan_lib/runtime-deps/nixpkgs",
+    "pkgs/sept/sept_lib/runtime-deps/nixpkgs",
     "CHANGELOG.md",
     "LICENSE.md",
 ]

@@ -11,7 +11,7 @@ This example shows how to create a complete certificate authority with root and 
 ```nix
 {
   # Generate root CA (not deployed to machines)
-  clan.core.vars.generators.root-ca = {
+  sept.vars.generators.root-ca = {
     files."ca.key" = {
       secret = true;
       deploy = false; # Keep root key offline
@@ -29,7 +29,7 @@ This example shows how to create a complete certificate authority with root and 
   };
 
   # Generate intermediate key
-  clan.core.vars.generators.intermediate-key = {
+  sept.vars.generators.intermediate-key = {
     files."intermediate.key" = {
       secret = true;
       deploy = true;
@@ -45,7 +45,7 @@ This example shows how to create a complete certificate authority with root and 
   };
 
   # Generate intermediate certificate signed by root
-  clan.core.vars.generators.intermediate-cert = {
+  sept.vars.generators.intermediate-cert = {
     files."intermediate.crt".secret = false;
     dependencies = [
       "root-ca"
@@ -67,8 +67,8 @@ This example shows how to create a complete certificate authority with root and 
 
   # Use the certificates in services
   services.nginx.virtualHosts."example.com" = {
-    sslCertificate = config.clan.core.vars.generators.intermediate-cert.files."intermediate.crt".value;
-    sslCertificateKey = config.clan.core.vars.generators.intermediate-key.files."intermediate.key".path;
+    sslCertificate = config.sept.vars.generators.intermediate-cert.files."intermediate.crt".value;
+    sslCertificateKey = config.sept.vars.generators.intermediate-key.files."intermediate.key".path;
   };
 }
 ```
@@ -80,7 +80,7 @@ Generate secrets that multiple services can use:
 ```nix
 {
   # Generate database credentials
-  clan.core.vars.generators.database = {
+  sept.vars.generators.database = {
     share = true; # Share across machines
     files."password" = { };
     files."connection-string" = { };
@@ -103,15 +103,14 @@ Generate secrets that multiple services can use:
     enable = true;
     initialScript = pkgs.writeText "init.sql" ''
       CREATE USER app WITH PASSWORD '${
-        builtins.readFile config.clan.core.vars.generators.database.files."password".path
+        builtins.readFile config.sept.vars.generators.database.files."password".path
       }';
     '';
   };
 
   # Application uses the connection string
   systemd.services.myapp = {
-    serviceConfig.EnvironmentFile =
-      config.clan.core.vars.generators.database.files."connection-string".path;
+    serviceConfig.EnvironmentFile = config.sept.vars.generators.database.files."connection-string".path;
   };
 }
 ```
@@ -123,7 +122,7 @@ Generate SSH host keys and sign them with a CA:
 ```nix
 {
   # SSH Certificate Authority (shared)
-  clan.core.vars.generators.ssh-ca = {
+  sept.vars.generators.ssh-ca = {
     share = true;
     files."ca" = {
       secret = true;
@@ -139,7 +138,7 @@ Generate SSH host keys and sign them with a CA:
   };
 
   # Host-specific SSH keys
-  clan.core.vars.generators.ssh-host = {
+  sept.vars.generators.ssh-host = {
     files."ssh_host_ed25519_key" = {
       secret = true;
       owner = "root";
@@ -171,7 +170,7 @@ Generate SSH host keys and sign them with a CA:
   services.openssh = {
     hostKeys = [
       {
-        path = config.clan.core.vars.generators.ssh-host.files."ssh_host_ed25519_key".path;
+        path = config.sept.vars.generators.ssh-host.files."ssh_host_ed25519_key".path;
         type = "ed25519";
       }
     ];
@@ -186,7 +185,7 @@ Create a WireGuard configuration with pre-shared keys:
 ```nix
 {
   # Generate WireGuard keys for this host
-  clan.core.vars.generators.wireguard = {
+  sept.vars.generators.wireguard = {
     files."privatekey" = {
       secret = true;
       owner = "systemd-network";
@@ -211,12 +210,12 @@ Create a WireGuard configuration with pre-shared keys:
 
   # Configure WireGuard
   networking.wireguard.interfaces.wg0 = {
-    privateKeyFile = config.clan.core.vars.generators.wireguard.files."privatekey".path;
+    privateKeyFile = config.sept.vars.generators.wireguard.files."privatekey".path;
 
     peers = [
       {
         publicKey = "peer-public-key-here";
-        presharedKeyFile = config.clan.core.vars.generators.wireguard.files."preshared".path;
+        presharedKeyFile = config.sept.vars.generators.wireguard.files."preshared".path;
         allowedIPs = [ "10.0.0.2/32" ];
       }
     ];
@@ -230,7 +229,7 @@ Generate different secrets based on machine configuration:
 
 ```nix
 {
-  clan.core.vars.generators = lib.mkMerge [
+  sept.vars.generators = lib.mkMerge [
     # All machines get basic auth
     {
       basic-auth = {
@@ -272,7 +271,7 @@ Generate and manage backup encryption keys:
 
 ```nix
 {
-  clan.core.vars.generators.backup = {
+  sept.vars.generators.backup = {
     share = true; # Same key for all backup sources
     files."encryption.key" = {
       secret = true;
@@ -296,7 +295,7 @@ Generate and manage backup encryption keys:
   services.borgbackup.jobs.system = {
     encryption = {
       mode = "repokey-blake2";
-      passCommand = "cat ${config.clan.core.vars.generators.backup.files."encryption.key".path}";
+      passCommand = "cat ${config.sept.vars.generators.backup.files."encryption.key".path}";
     };
   };
 }

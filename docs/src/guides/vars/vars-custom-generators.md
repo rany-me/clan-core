@@ -2,10 +2,10 @@
 
 Declare a vars generator, generate a hashed root password, deploy it to a machine, change as needed.
 
-This guide covers the full `clan vars` workflow:
+This guide covers the full `sept vars` workflow:
 
 1. Declare a `generator` in the machine's NixOS configuration.
-2. Inspect the status of variables using the Clan CLI.
+2. Inspect the status of variables using the Sept CLI.
 3. Generate variables interactively.
 4. Observe the changes made to your repository.
 5. Update the machine configuration.
@@ -28,7 +28,7 @@ Create a new Nix file `root-password.nix` with the following content and import 
 { config, pkgs, ... }:
 {
 
-  clan.core.vars.generators.root-password = {
+  sept.vars.generators.root-password = {
     # prompt the user for a password
     # (`password-input` being an arbitrary name)
     prompts.password-input.description = "the root user's password";
@@ -49,17 +49,17 @@ Create a new Nix file `root-password.nix` with the following content and import 
   users.mutableUsers = false;
   # set the root password to the file containing the hash
   users.users.root.hashedPasswordFile =
-    # clan will make sure, this path exists
-    config.clan.core.vars.generators.root-password.files.password-hash.path;
+    # sept will make sure, this path exists
+    config.sept.vars.generators.root-password.files.password-hash.path;
 }
 ```
 
 ## Inspect the status
 
-Executing `clan vars list`, you should see the following:
+Executing `sept vars list`, you should see the following:
 
 ```console
-$ clan vars list my-machine
+$ sept vars list my-machine
 root-password/password-hash: <not set>
 ```
 
@@ -67,12 +67,12 @@ root-password/password-hash: <not set>
 
 ## Generate the values
 
-This step is not strictly necessary, as deploying the machine via `clan machines update` would trigger the generator as well.
+This step is not strictly necessary, as deploying the machine via `sept machines update` would trigger the generator as well.
 
-To run the generator, execute `clan vars generate` for your machine
+To run the generator, execute `sept vars generate` for your machine
 
 ```console
-$ clan vars generate my-machine
+$ sept vars generate my-machine
 Enter the value for root-password/password-input (hidden):
 ```
 
@@ -103,7 +103,7 @@ Date:   ...
 ## Update the machine
 
 ```shell
-clan machines update my-machine
+sept machines update my-machine
 ```
 
 ## Change the root password
@@ -112,7 +112,7 @@ Changing the password can be done via this command.
 Replace `my-machine` with your machine.
 
 ```console
-$ clan vars generate my-machine --generator root-password --regenerate
+$ sept vars generate my-machine --generator root-password --regenerate
 ...
 Enter the value for root-password/password-input (hidden):
 Input received. Processing...

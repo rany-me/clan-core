@@ -1,19 +1,19 @@
 {
-  inputs.clan-core.url = "https://__replace__";
+  inputs.sept.url = "https://__replace__";
   inputs.nixpkgs.url = "https://__replace__";
-  inputs.clan-core.inputs.nixpkgs.follows = "nixpkgs";
+  inputs.sept.inputs.nixpkgs.follows = "nixpkgs";
   inputs.systems.url = "https://__systems__";
   inputs.systems.flake = false;
 
   outputs =
     {
       self,
-      clan-core,
+      sept,
       systems,
       ...
     }:
     let
-      clan = clan-core.lib.clan {
+      fleet = sept.lib.sept {
         inherit self;
 
         machines.machine =
@@ -28,7 +28,7 @@
               (modulesPath + "/testing/test-instrumentation.nix")
               (modulesPath + "/profiles/qemu-guest.nix")
               (modulesPath + "/virtualisation/qemu-vm.nix")
-              clan-core.clanLib.test.minifyModule
+              sept.septLib.test.minifyModule
             ];
             nixpkgs.hostPlatform = lib.head (import systems);
 
@@ -72,9 +72,9 @@
             ];
             services.openssh.settings.PasswordAuthentication = false;
             users.users.root.openssh.authorizedKeys.keys = [
-              (builtins.readFile (clan-core + "/checks/assets/ssh/pubkey"))
+              (builtins.readFile (sept + "/checks/assets/ssh/pubkey"))
             ];
-            services.openssh.knownHosts.localhost.publicKeyFile = (clan-core + "/checks/assets/ssh/pubkey");
+            services.openssh.knownHosts.localhost.publicKeyFile = (sept + "/checks/assets/ssh/pubkey");
             services.openssh.hostKeys = [
               {
                 path = "/run/ssh-hostkey/privkey";
@@ -88,7 +88,7 @@
                 group = "root";
               };
               "/run/ssh-hostkey/privkey"."C+" = {
-                argument = "${lib.cleanSource "${clan-core}/checks/assets/ssh/privkey"}";
+                argument = "${lib.cleanSource "${sept}/checks/assets/ssh/privkey"}";
                 mode = "0600";
                 user = "root";
                 group = "root";
@@ -138,7 +138,7 @@
       };
     in
     {
-      # all machines managed by Clan
-      inherit (clan.config) nixosConfigurations nixosModules clanInternals;
+      # all machines managed by Sept
+      inherit (fleet.config) nixosConfigurations nixosModules septInternals;
     };
 }

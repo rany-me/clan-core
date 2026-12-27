@@ -8,7 +8,7 @@ Quick reference for diagnosing and fixing vars issues.
 
 #### Generator Script Fails
 
-Symptom: Error during `clan vars generate` or deployment
+Symptom: Error during `sept vars generate` or deployment
 
 Possible causes and solutions:
 
@@ -69,11 +69,11 @@ Symptom: "attribute 'value' missing" or file not found
    files."secret" = { secret = true; };
 
    environment.etc."app.conf".text =
-     config.clan.core.vars.generators.app.files."secret".value;
+     config.sept.vars.generators.app.files."secret".value;
 
    # Correct - use .path for secrets
    environment.etc."app.conf".source =
-     config.clan.core.vars.generators.app.files."secret".path;
+     config.sept.vars.generators.app.files."secret".path;
     ```
 
 2. **Public files should use `.value`**
@@ -83,7 +83,7 @@ Symptom: "attribute 'value' missing" or file not found
    files."cert.pem" = { secret = false; };
 
    sslCertificate =
-     config.clan.core.vars.generators.ca.files."cert.pem".value;
+     config.sept.vars.generators.ca.files."cert.pem".value;
     ```
 
 #### Dependencies Not Available
@@ -93,7 +93,7 @@ Symptom: "No such file or directory" when accessing `$in/...`
 Solution: Declare dependencies correctly
 
 ```nix
-clan.core.vars.generators.child = {
+sept.vars.generators.child = {
   # Wrong - missing dependency
   script = ''
     cat $in/parent/file > $out/newfile
@@ -129,7 +129,7 @@ Symptom: Changes to generator script don't trigger regeneration
 Solution: Use `--regenerate` flag
 
 ```bash
-clan vars generate my-machine --generator my-generator --regenerate
+sept vars generate my-machine --generator my-generator --regenerate
 ```
 
 #### Prompts Not Working
@@ -156,7 +156,7 @@ script = ''
 Check what vars are set:
 
 ```bash
-clan vars list my-machine
+sept vars list my-machine
 ```
 
 Inspect generated files on disk:
@@ -198,7 +198,7 @@ nix-build test-generator.nix
 Enable debug logging:
 
 ```bash
-clan --debug vars generate my-machine
+sept --debug vars generate my-machine
 ```
 
 Check file permissions on the target device:
@@ -214,11 +214,11 @@ ls -la /run/secrets/
 If vars are corrupted or need refresh:
 
 ```bash
-clan vars generate my-machine --regenerate
+sept vars generate my-machine --regenerate
 ```
 
 ``` bash [Regenerate specific generator]
-clan vars generate my-machine --generator my-generator --regenerate
+sept vars generate my-machine --generator my-generator --regenerate
 ```
 
 #### Manual Secret Injection
@@ -226,7 +226,7 @@ clan vars generate my-machine --generator my-generator --regenerate
 For recovery or testing:
 
 ```bash
-echo "temporary-secret" | clan vars set my-machine my-generator/my-file
+echo "temporary-secret" | sept vars set my-machine my-generator/my-file
 ```
 
 #### Restore from Backup
@@ -238,7 +238,7 @@ git checkout HEAD~1 -- vars/
 ```
 
 ```bash
-clan vars list my-machine
+sept vars list my-machine
 ```
 
 ### SOPS Decryption Fails
@@ -250,5 +250,5 @@ Check that your age key is where sops looks for it, and that its public half is 
 If a key in `sops/` changed, encrypt the secrets again:
 
 ```bash
-clan vars fix
+sept vars fix
 ```

@@ -1,5 +1,5 @@
 # test-install-machine-without-system
-{ clan-core }:
+{ sept }:
 {
   lib,
   modulesPath,
@@ -10,7 +10,7 @@
   imports = [
     (modulesPath + "/testing/test-instrumentation.nix") # we need these 2 modules always to be able to run the tests
     (modulesPath + "/profiles/qemu-guest.nix")
-    clan-core.clanLib.test.minifyModule
+    sept.septLib.test.minifyModule
   ];
 
   # Disable system.checks to avoid rebuild mismatches in tests
@@ -52,13 +52,13 @@
   # disko config
   boot.loader.grub.efiSupport = lib.mkDefault true;
   boot.loader.grub.efiInstallAsRemovable = lib.mkDefault true;
-  clan.core.vars.generators.test-partitioning = {
+  sept.vars.generators.test-partitioning = {
     files.test.neededFor = "partitioning";
     script = ''
       echo "notok" > "$out"/test
     '';
   };
-  clan.core.vars.generators.test-activation = {
+  sept.vars.generators.test-activation = {
     files.test.neededFor = "activation";
     script = ''
       echo "almöhi" > "$out"/test
@@ -67,7 +67,7 @@
   # Activation script that requires the activation secret.
   # Use `.files.<f>.path`. The backend computes the canonical path.
   system.activationScripts.test-vars-activation.text = ''
-    test -e ${config.clan.core.vars.generators.test-activation.files.test.path} || {
+    test -e ${config.sept.vars.generators.test-activation.files.test.path} || {
       echo "\nTEST ERROR: Activation secret not found!\n" >&2
       exit 1
     }
@@ -79,7 +79,7 @@
         device = "/dev/vda";
 
         preCreateHook = ''
-          test -e ${config.clan.core.vars.generators.test-partitioning.files.test.path}
+          test -e ${config.sept.vars.generators.test-partitioning.files.test.path}
         '';
 
         content = {

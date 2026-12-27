@@ -5,11 +5,8 @@ out.log
 .coverage.*
 pkgs/repro-hook
 testdir
-democlan
-example_clan
 result*
-/pkgs/clan-cli/clan_lib/runtime-deps
-/pkgs/clan-cli/clan_cli/webui/assets
+/pkgs/sept/sept_lib/runtime-deps
 nixos.qcow2
 *.glade~
 /docs/out
@@ -33,7 +30,6 @@ htmlcov
 # node
 node_modules
 dist
-.webui
 
 # TODO: remove after bug in select is fixed
 select

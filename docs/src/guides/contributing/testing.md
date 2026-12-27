@@ -2,11 +2,11 @@
 
 ## Testing your contributions
 
-Each feature added to Clan should be tested extensively via automated tests.
+Each feature added to Sept should be tested extensively via automated tests.
 
 This document covers different methods of automated testing, including creating, running and debugging such tests.
 
-In order to test the behavior of Clan, different testing frameworks are used depending on the concern:
+In order to test the behavior of Sept, different testing frameworks are used depending on the concern:
 
 - NixOS VM tests: for high level integration
 - Python tests via pytest: for unit tests and integration tests
@@ -18,27 +18,27 @@ The [NixOS VM Testing Framework](https://nixos.org/manual/nixos/stable/index.htm
 
 #### When to use VM tests
 
-- testing Clan CLI subcommands which require accessing a remote machine
+- testing Sept CLI subcommands which require accessing a remote machine
 
 #### When not to use VM tests
 
 NixOS VM Tests are slow and expensive. They should only be used for testing high level integration of components.
 VM tests should be avoided wherever it is possible to implement a cheaper unit test instead.
 
-- testing detailed behavior of a certain Clan CLI command -> use unit testing via pytest instead
+- testing detailed behavior of a certain Sept CLI command -> use unit testing via pytest instead
 - regression testing -> add a unit test
 
 #### Finding examples for VM tests
 
-Existing NixOS VM tests in clan-core can be found by using ripgrep:
+Existing NixOS VM tests in sept can be found by using ripgrep:
 
 ```console
-rg self.clanLib.test.baseTest
+rg self.septLib.test.baseTest
 ```
 
 #### Locating definitions of failing VM tests
 
-All NixOS VM tests in Clan are exported as individual flake outputs under `checks.x86_64-linux.{test-attr-name}`.
+All NixOS VM tests in Sept are exported as individual flake outputs under `checks.x86_64-linux.{test-attr-name}`.
 If a test fails:
 
 - take the attribute path of the failing check, for example `checks.x86_64-linux.nixos-test-update`
@@ -88,7 +88,7 @@ To get an interactive shell at a specific line in the VM test script, add a `bre
 
 ### Python tests via pytest
 
-Since the Clan CLI is written in python, the `pytest` framework is used to define unit tests and integration tests via python
+Since the Sept CLI is written in python, the `pytest` framework is used to define unit tests and integration tests via python
 
 #### When to use python tests
 
@@ -103,7 +103,7 @@ Since the Clan CLI is written in python, the `pytest` framework is used to defin
 
 #### Finding examples of python tests
 
-Existing python tests in clan-core can be found by using `ripgrep`:
+Existing python tests in sept can be found by using `ripgrep`:
 
 ```console
 rg "import pytest"
@@ -115,7 +115,7 @@ If any python test fails in the CI pipeline, an error message like this can be f
 
 ```text
 ...
-FAILED tests/test_machines_cli.py::test_machine_delete - clan_lib.errors.ClanError: Machine 'new-machine' does not exist
+FAILED tests/test_machines_cli.py::test_machine_delete - sept_lib.errors.SeptError: Machine 'new-machine' does not exist
 ...
 ```
 
@@ -124,7 +124,7 @@ In this case the test is defined in the file `/tests/test_machines_cli.py` via t
 #### Adding python tests
 
 If a specific python module is tested, the test should be located near the tested module in a subdirectory called `./tests`
-If the test is not clearly related to a specific module, put it in the top-level `./tests` directory of the tested python package. For `clan-cli` this would be `/pkgs/clan-cli/clan_cli/tests`.
+If the test is not clearly related to a specific module, put it in the top-level `./tests` directory of the tested python package. For `sept` this would be `/pkgs/sept/sept_cli/tests`.
 All filenames must be prefixed with `test_` and test functions prefixed with `test_` for pytest to discover them.
 
 #### Running python tests
@@ -134,7 +134,7 @@ All filenames must be prefixed with `test_` and test functions prefixed with `te
 To run all python tests which are executed in the CI pipeline locally, use this `nix build` command
 
 ```console
-nix build .#checks.x86_64-linux.clan-pytest-{with,without}-core
+nix build .#checks.x86_64-linux.sept-pytest-{with,without}-core
 ```
 
 ##### Running a specific python test
@@ -142,8 +142,8 @@ nix build .#checks.x86_64-linux.clan-pytest-{with,without}-core
 To run a specific python test outside the Nix sandbox
 
 1. Enter the development environment of the python package, by either:
-    - Having direnv enabled and entering the directory of the package (eg. `/pkgs/clan-cli`)
-    - Or using the command `select-shell {package}` in the top-level dev shell of clan-core, (eg. `switch-shell clan-cli`)
+    - Having direnv enabled and entering the directory of the package (eg. `/pkgs/sept`)
+    - Or using the command `select-shell {package}` in the top-level dev shell of sept, (eg. `switch-shell sept`)
 
 2. Execute the test via pytest using issuing
 
@@ -211,14 +211,14 @@ Failing nix eval tests look like this:
 To find where a specific eval check is defined, search for its name:
 
 ```console
-$ rg "evalCheck-eval-lib-build-clan"
+$ rg "evalCheck-eval-lib-build-sept"
 lib/flake-module.nix
-49:      legacyPackages.evalCheck-eval-lib-build-clan = self.clanLib.test.mkEvalCheck {
+49:      legacyPackages.evalCheck-eval-lib-build-sept = self.septLib.test.mkEvalCheck {
 ```
 
 #### Adding nix eval tests
 
-In Clan core, the following pattern is usually followed:
+In Sept, the following pattern is usually followed:
 
 - tests are put in a `test.nix` file
 - the nix-unit derivation is exposed as `legacyPackages.<system>.evalCheck-<name>` via a `flake-module.nix`
@@ -266,5 +266,5 @@ Each test consists of an `expr` (expression) and an `expected` field. `nix-unit`
 
 ```console
 $ nix repl .
-nix-repl> legacyPackages.x86_64-linux.evalTests-build-clan.test_clan_internals.expr
+nix-repl> legacyPackages.x86_64-linux.evalTests-build-sept.test_sept_internals.expr
 ```

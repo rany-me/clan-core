@@ -1,6 +1,8 @@
-# Clan core repository
+# Sept
 
-[Clan](https://clan.lol/) manages fleets of machines with Nix. This monorepo holds its packages, NixOS modules, CLI tools and tests.
+Sept manages fleets of machines with Nix. This monorepo holds its packages, NixOS modules, CLI tools and tests.
+
+Sept is a fork of [Clan](https://clan.lol/) (`clan-core`), reduced to `lib.sept`, sops vars and machine deployment. It is developed independently.
 
 - **System deployment:** Build, install and update machines from one flake.
 - **Secrets:** Generation, encryption and deployment of keys and passwords.

@@ -85,14 +85,14 @@ Sometimes the base configuration should include options that specialisations sho
 
 ## Activating a specialisation at boot
 
-After rebuilding your system (with `clan machines update` or `nixos-rebuild switch`), each specialisation appears as a separate entry in your bootloader menu. Select one during boot to start that configuration.
+After rebuilding your system (with `sept machines update` or `nixos-rebuild switch`), each specialisation appears as a separate entry in your bootloader menu. Select one during boot to start that configuration.
 
-## Switching at runtime with Clan
+## Switching at runtime with Sept
 
-Clan supports switching specialisations at runtime through the `--specialisation` flag on `clan machines update`:
+Sept supports switching specialisations at runtime through the `--specialisation` flag on `sept machines update`:
 
 ```bash
-clan machines update my-machine --specialisation nvidia
+sept machines update my-machine --specialisation nvidia
 ```
 
 This builds the system configuration and activates the named specialisation on the target machine. The specialisation's `switch-to-configuration switch` script runs on the target, applying the configuration without a reboot.

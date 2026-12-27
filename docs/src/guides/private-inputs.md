@@ -1,6 +1,6 @@
 # Private Flake Inputs
 
-This guide walks through pulling a private Git repository into your flake inputs, using a Gitea, GitHub, or GitLab repository as the example. The payoff: `clan machines update` deploys the private code without you installing credentials on the build host or the target host, and without forwarding your SSH agent.
+This guide walks through pulling a private Git repository into your flake inputs, using a Gitea, GitHub, or GitLab repository as the example. The payoff: `sept machines update` deploys the private code without you installing credentials on the build host or the target host, and without forwarding your SSH agent.
 
 > [!NOTE]
 > **Prerequisites**
@@ -9,9 +9,9 @@ This guide walks through pulling a private Git repository into your flake inputs
 
 ## Background
 
-When you run `clan machines update`, Clan evaluates your flake on your workstation before any build or deploy happens. Evaluation is what fetches flake inputs, so the fetch runs under your local user, with your local SSH keys, against whatever host the input URL points at. Once evaluation is done, Clan ships the resolved source to the build host. The build host and target host never see the private URL and never need credentials for it.
+When you run `sept machines update`, Sept evaluates your flake on your workstation before any build or deploy happens. Evaluation is what fetches flake inputs, so the fetch runs under your local user, with your local SSH keys, against whatever host the input URL points at. Once evaluation is done, Sept ships the resolved source to the build host. The build host and target host never see the private URL and never need credentials for it.
 
-The practical consequence: if your workstation can `git clone` the private repository, your Clan deploys can use it as a flake input.
+The practical consequence: if your workstation can `git clone` the private repository, your Sept deploys can use it as a flake input.
 
 ## 1. Register Your SSH Key on the Git Host
 
@@ -40,7 +40,7 @@ In your `flake.nix`, add the input using the `ssh://` URL for the repository:
 ```nix
 {
   inputs = {
-    clan-core.url = "github:rany-me/clan-core";
+    sept.url = "github:rany-me/sept";
 
     my-private-pkgs = {
       type = "git";
@@ -93,10 +93,10 @@ Consume the input like any other flake input:
 ## 5. Deploy
 
 ```bash
-clan machines update my-machine
+sept machines update my-machine
 ```
 
-Clan evaluates the flake on your workstation. Nix calls out to `git`, which uses your local SSH key to authenticate against the Git host and fetch the revision pinned in `flake.lock`. The resolved sources, including the private repository, are archived and uploaded to the build host. The build host never speaks to the private Git host and never sees your SSH key.
+Sept evaluates the flake on your workstation. Nix calls out to `git`, which uses your local SSH key to authenticate against the Git host and fetch the revision pinned in `flake.lock`. The resolved sources, including the private repository, are archived and uploaded to the build host. The build host never speaks to the private Git host and never sees your SSH key.
 
 If you also set `deploy.buildHost`, the build-to-target SSH hop is a separate authentication problem from flake input fetching. See the [Build Host](build-host.md) guide for that one.
 
@@ -124,10 +124,10 @@ If `git clone` works but `nix flake lock` still fails, check that you used `type
 
 ### The Build Host Tries to Fetch the Private Repository
 
-It shouldn't. Clan evaluates the flake on your workstation, so by the time the build host receives the sources, the private repository has already been resolved. If the build host really is reaching out to the Git host, you are probably running `nixos-rebuild` directly with `--flake` pointing at a URL the build host has to resolve on its own. Either switch to `clan machines update`, or follow the [NixOS Rebuild](nixos-rebuild.md) guide to upload the flake source yourself first.
+It shouldn't. Sept evaluates the flake on your workstation, so by the time the build host receives the sources, the private repository has already been resolved. If the build host really is reaching out to the Git host, you are probably running `nixos-rebuild` directly with `--flake` pointing at a URL the build host has to resolve on its own. Either switch to `sept machines update`, or follow the [NixOS Rebuild](nixos-rebuild.md) guide to upload the flake source yourself first.
 
 ## Related
 
 - [Build Host](build-host.md) — when deploys run through a separate builder, and how the second SSH hop is authenticated.
 - [SSH Agent Forwarding](ssh-agent-forwarding.md) — why agent forwarding is not required for private inputs.
-- [NixOS Rebuild](nixos-rebuild.md) — using `nixos-rebuild` directly instead of `clan machines update`.
+- [NixOS Rebuild](nixos-rebuild.md) — using `nixos-rebuild` directly instead of `sept machines update`.

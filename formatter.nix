@@ -26,7 +26,7 @@
         "or-identifier"
       ];
       treefmt.settings.formatter.nixf-diagnose.excludes = [
-        "pkgs/clan-cli/clan_cli/tests/test_flake_with_core/flake.nix"
+        "pkgs/sept/sept_cli/tests/test_flake_with_core/flake.nix"
       ];
       treefmt.programs.sizelint.enable = true;
       treefmt.programs.sizelint.failOnWarn = true;
@@ -81,7 +81,7 @@
         "*.jpeg"
         "*.gitignore"
         "*.toml"
-        "*.clan-flake"
+        "*.sept-flake"
         "*.code-workspace"
         "*.pub"
         "*.priv"
@@ -102,10 +102,10 @@
         "checks/assets/ssh/privkey"
         "checks/assets/ssh/pubkey"
         "checks/installation/assets/ssh/pubkey"
-        "pkgs/clan-cli/clan_cli/tests/data/ssh_host_ed25519_key"
-        "pkgs/clan-cli/clan_cli/tests/data/sshd_config"
+        "pkgs/sept/sept_cli/tests/data/ssh_host_ed25519_key"
+        "pkgs/sept/sept_cli/tests/data/sshd_config"
       ];
-      treefmt.settings.formatter.ruff-format.includes = [ "*/bin/clan" ];
+      treefmt.settings.formatter.ruff-format.includes = [ "*/bin/sept" ];
       treefmt.settings.formatter.shellcheck.includes = [
         "scripts/pre-commit"
       ];
@@ -132,9 +132,9 @@
         excludes = [ "*.md" ];
       };
       treefmt.programs.mypy.directories = {
-        "clan-cli" = {
-          directory = "pkgs/clan-cli";
-          extraPythonPackages = (self'.packages.clan-cli.devshellPyDeps pkgs.python3Packages);
+        "sept" = {
+          directory = "pkgs/sept";
+          extraPythonPackages = (self'.packages.sept.devshellPyDeps pkgs.python3Packages);
           options = [
             "--config-file"
             "pyproject.toml"
@@ -163,9 +163,9 @@
           };
 
           valeStylesDir = pkgs.runCommand "vale-styles" { } ''
-            mkdir -p $out/config/vocabularies/ClanCore
-            mkdir -p $out/ClanCore
-            cp ${valeTermsRule} $out/ClanCore/Terms.yml
+            mkdir -p $out/config/vocabularies/Sept
+            mkdir -p $out/Sept
+            cp ${valeTermsRule} $out/Sept/Terms.yml
             cp -r ${jargonLint}/vale/styles/jargonLint $out/
           '';
 
@@ -173,10 +173,10 @@
             StylesPath = ${valeStylesDir}
             MinAlertLevel = suggestion
 
-            Vocab = ClanCore
+            Vocab = Sept
 
             [*.md]
-            BasedOnStyles = ClanCore, jargonLint
+            BasedOnStyles = Sept, jargonLint
           '';
         in
         {

@@ -35,10 +35,10 @@
           ./apps.nix
           ./checks/flake-module.nix
           ./devShell.nix
-          ./lib/filter-clan-core/flake-module.nix
+          ./lib/filter-sept/flake-module.nix
           ./lib/flake-module.nix
           ./modules/flake-module.nix
-          ./nixosModules/clanCore/vars/flake-module.nix
+          ./nixosModules/sept/vars/flake-module.nix
           ./nixosModules/flake-module.nix
           ./pkgs/flake-module.nix
         ]

@@ -1,14 +1,14 @@
 {
-  inputs.clan-core.url = "https://__replace__";
+  inputs.sept.url = "https://__replace__";
   inputs.nixpkgs.url = "https://__replace__";
-  inputs.clan-core.inputs.nixpkgs.follows = "nixpkgs";
+  inputs.sept.inputs.nixpkgs.follows = "nixpkgs";
   inputs.systems.url = "https://__systems__";
   inputs.systems.flake = false;
 
   outputs =
     {
       self,
-      clan-core,
+      sept,
       nixpkgs,
       systems,
       ...
@@ -18,9 +18,9 @@
 
       linuxSystems = lib.filter (lib.hasSuffix "linux") (import systems);
 
-      installationMachine = import ./installation-machine.nix { inherit clan-core; };
+      installationMachine = import ./installation-machine.nix { inherit sept; };
 
-      # Does not pre-bake a facter report; the test runs `clan machines
+      # Does not pre-bake a facter report; the test runs `sept machines
       # init-hardware-config` against it to materialise hardware data inside the sandbox.
       withoutSystemMachines.test-install-machine-without-system = {
         nixpkgs.hostPlatform = lib.head linuxSystems;
@@ -28,7 +28,7 @@
       };
 
       # Per-system pre-built variants. Their toplevels are pulled into
-      # closureInfo so the in-test `clan machines install` step (with
+      # closureInfo so the in-test `sept machines install` step (with
       # nixos-facter) does not have to rebuild from source.
       perSystemMachines = lib.listToAttrs (
         map (system: {
@@ -43,13 +43,13 @@
 
       machines = withoutSystemMachines // perSystemMachines;
 
-      clan = clan-core.lib.clan {
+      fleet = sept.lib.sept {
         inherit self;
         inherit machines;
         meta.name = "test-installation";
       };
     in
     {
-      inherit (clan.config) nixosConfigurations nixosModules clanInternals;
+      inherit (fleet.config) nixosConfigurations nixosModules septInternals;
     };
 }

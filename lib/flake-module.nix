@@ -5,23 +5,23 @@
   ...
 }:
 let
-  # lib.clan needs the flake, the rest of the library does not
-  clanLib = lib.fix (
+  # lib.sept needs the flake, the rest of the library does not
+  septLib = lib.fix (
     lib.extends (final: _: {
-      clan = import ./clan {
+      sept = import ./sept {
         inherit lib;
-        clanLib = final;
+        septLib = final;
         defaultNixpkgs = inputs.nixpkgs;
-        clanModule = self.modules.clan.default;
+        septModule = self.modules.sept.default;
       };
     }) (import ./default.nix { inherit lib; }).__unfix__
   );
 in
 {
   flake = {
-    inherit clanLib;
+    inherit septLib;
     # convenience alias
-    lib = clanLib;
+    lib = septLib;
   };
 
   perSystem =
@@ -31,16 +31,16 @@ in
       ...
     }:
     {
-      # Run: nix-unit --extra-experimental-features flakes --flake .#legacyPackages.x86_64-linux.evalTests-build-clan
-      legacyPackages.evalTests-build-clan = import ./tests.nix {
+      # Run: nix-unit --extra-experimental-features flakes --flake .#legacyPackages.x86_64-linux.evalTests-build-sept
+      legacyPackages.evalTests-build-sept = import ./tests.nix {
         inherit lib;
-        clan-core = self;
+        flake = self;
       };
 
-      legacyPackages.evalCheck-eval-lib-build-clan = clanLib.test.mkEvalCheck {
+      legacyPackages.evalCheck-eval-lib-build-sept = septLib.test.mkEvalCheck {
         inherit pkgs system;
-        inputOverrides = clanLib.flake-inputs.getOverrides inputs;
-        name = "eval-lib-build-clan";
+        inputOverrides = septLib.flake-inputs.getOverrides inputs;
+        name = "eval-lib-build-sept";
         flakeAttr = "${
           self.filter {
             include = [
@@ -50,7 +50,7 @@ in
               "modules"
             ];
           }
-        }#legacyPackages.${system}.evalTests-build-clan";
+        }#legacyPackages.${system}.evalTests-build-sept";
       };
     };
 }

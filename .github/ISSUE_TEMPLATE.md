@@ -5,7 +5,7 @@ Example: "I followed the getting started guide to deploy my first machine, but t
 
 ## Details
 <!-- Share specifics: error messages, config snippets, steps to reproduce, environment details
-Example: "After running `clan machines install`, I get: [error output]. My flake.nix has..."
+Example: "After running `sept machines install`, I get: [error output]. My flake.nix has..."
 -->
 
 ## Ideas (optional)

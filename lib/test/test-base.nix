@@ -10,7 +10,7 @@ in
     { config, ... }:
     {
       imports = [
-        self.clanLib.test.minifyModule
+        self.septLib.test.minifyModule
       ];
       nix.settings.min-free = 0;
       system.stateVersion = config.system.nixos.release;

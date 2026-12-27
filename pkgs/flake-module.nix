@@ -15,16 +15,12 @@
 
   perSystem =
     {
-      config,
       pkgs,
       lib,
       ...
     }:
     {
       packages = {
-        tea-create-pr = pkgs.callPackage ./tea-create-pr { };
-        merge-after-ci = pkgs.callPackage ./merge-after-ci { inherit (config.packages) tea-create-pr; };
-        pending-reviews = pkgs.callPackage ./pending-reviews { };
         datamodel-code-generator = pkgs.python3Packages.toPythonApplication (
           pkgs.python3Packages.callPackage ./datamodel-code-generator { }
         );

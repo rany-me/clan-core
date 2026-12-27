@@ -40,7 +40,7 @@ select
 
 # To avoid accidentally committing large files
 # Can be added with `git add -f` after reviewing the filesize
-# Large files should be avoided or stored externally i.e. a gitea release
+# Large files should be avoided or stored externally i.e. a GitHub release
 *.jpg
 *.png
 *.jpeg

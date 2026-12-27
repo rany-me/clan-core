@@ -28,11 +28,7 @@
         packages = [
           select-shell
           pkgs.nix-unit
-          pkgs.tea
           pkgs.nix
-          self'.packages.tea-create-pr
-          self'.packages.merge-after-ci
-          self'.packages.pending-reviews
           # treefmt with config defined in ./flake-parts/formatting.nix
           config.treefmt.build.wrapper
         ];

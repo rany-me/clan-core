@@ -5,7 +5,7 @@ This guide walks you through setting up a Clan development environment from scra
 Clan supports development on Linux and macOS.
 
 :::admonition[How changes get tested]{type=note}
-Every pull request runs through Gitea CI. If a check fails, the PR is blocked until the failure is resolved. Running `nix fmt` and the pre-commit hook locally will catch most of what CI cares about before you push.
+GitHub Actions only checks file sizes on pull requests. Run `nix fmt` and the checks relevant to your change locally before you push.
 :::
 
 ## 1. Install Nix and direnv
@@ -14,10 +14,10 @@ If you do not have them yet, follow [Install Nix and direnv](/docs/getting-start
 
 ## 2. Fork and clone clan-core
 
-Register an account at [git.clan.lol](https://git.clan.lol) and fork [clan-core](https://git.clan.lol/clan/clan-core). Clone your fork, then add the upstream remote so you can pull in changes from `main`:
+Fork [clan-core](https://github.com/rany-me/clan-core) on GitHub. Clone your fork, then add the upstream remote so you can pull in changes from `main`:
 
 ```bash
-git remote add upstream gitea@git.clan.lol:clan/clan-core.git
+git remote add upstream https://github.com/rany-me/clan-core.git
 ```
 
 ## 3. Activate the devshell
@@ -89,26 +89,9 @@ run(
 
 `<path_to_local_src>` is any valid [flake reference](https://nix.dev/manual/nix/2.26/command-ref/new-cli/nix3-flake.html#flake-references), so it does not have to be a local directory. You can point it at a branch on a fork or even an open PR to test a patch end-to-end before merging.
 
-## Backporting fixes to release branches
-
-Bug and security fixes that are still relevant for an existing release should be backported to the matching release branch (for example `25.11`). Use `scripts/backport-pr` to cherry-pick and open a Gitea PR in one step:
-
-```bash
-scripts/backport-pr 25.11 <commit> [<commit>...]
-```
-
-The script does the bookkeeping for you:
-
-- It skips commits that are already on the target branch or that only touch files that never shipped on that release.
-- It cherry-picks the remaining commits onto a `backport/<target>/<sha>` branch.
-- It pushes the branch and opens a `[<target>] …` PR through `tea`.
-- It deletes the throwaway branch if nothing applied cleanly.
-
-If a cherry-pick conflicts, the script leaves you on the backport branch and prints the remaining `git` and `tea` commands so you can finish by hand. Pass `-n` / `--dry-run` (or set `DRY_RUN=1`) to preview what it would do without touching any branches.
-
 ## Coding standards
 
-A few conventions that CI and reviewers will flag if you miss them:
+A few conventions that reviewers will flag if you miss them:
 
 - New module names are kebab-case.
 - `vars` definitions are kebab-case wherever the surrounding code allows it.

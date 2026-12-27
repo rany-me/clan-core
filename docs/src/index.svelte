@@ -18,8 +18,8 @@
     href={resolve(toDocsPath("getting-started/quick-start"))}
     ><IconFlash width="16" />Get Started</a
   >
-  <a class="button" href="https://git.clan.lol/clan/clan-core" rel="external"
-    ><IconCode width="16" />View on Gitea</a
+  <a class="button" href="https://github.com/rany-me/clan-core" rel="external"
+    ><IconCode width="16" />View on GitHub</a
   >
 </div>
 <ul class="intro">

@@ -181,8 +181,10 @@ def handle_io(
                         wlist.remove(process.stdin)
                     process.stdin.flush()
                     process.stdin.close()
-            else:
+            elif process.stdin:
+                # Empty input: the command still waits for the end of it
                 wlist.remove(process.stdin)
+                process.stdin.close()
     return (
         stdout_buf.decode("utf-8", "replace"),
         stderr_buf.decode("utf-8", "replace"),

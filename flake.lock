@@ -41,12 +41,17 @@
       }
     },
     "nix-select": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
       "locked": {
-        "lastModified": 1798371123,
-        "narHash": "sha256-u/iokcDY3+tt/1rO6Wz3GImsPkX/r7OMkUJ6io9KfEY=",
+        "lastModified": 1798406405,
+        "narHash": "sha256-9pccgqCvslXN2GxWOvtma1LPMM+xogHQtoE6nbqs8OA=",
         "owner": "rany-me",
         "repo": "nix-select",
-        "rev": "6815c93a79ca340ff174b31e71bdcc87d0c6c2de",
+        "rev": "b5a0cabd0800d48fc9c034ff639ebea04243a864",
         "type": "github"
       },
       "original": {

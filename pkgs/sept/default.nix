@@ -127,6 +127,7 @@ let
           inputs = {
             nixpkgs.url = "path://${nixpkgs}";
             nix-select.url = "path://${nix-select}";
+            nix-select.inputs.nixpkgs.follows = "nixpkgs";
           };
 
           outputs = _: { };

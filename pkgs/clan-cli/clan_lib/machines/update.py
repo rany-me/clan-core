@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 from clan_cli.hyperlink import hyperlink_same_text_and_url
 from clan_cli.vars.upload import upload_secret_vars
 
-from clan_lib.api import API
 from clan_lib.async_run import is_async_cancelled
 from clan_lib.cmd import Log, MsgColor, RunOpts, run
 from clan_lib.colors import AnsiColor
@@ -158,8 +157,7 @@ def _check_ssh_auth_error(
                 f"it on `{target_label}` (recommended).\n"
                 "2. Enable SSH agent forwarding so the build host reuses your "
                 "workstation's keys:\n"
-                f"   - Per-machine: `inventory.machines.{machine.name}.deploy.forwardAgent = true;`\n"
-                "   - Globally:    `clan.core.networking.forwardAgent = true;`\n"
+                f"   `inventory.machines.{machine.name}.deploy.forwardAgent = true;`\n"
                 "\n"
                 f"See {guide_link} for the full walkthrough."
             )
@@ -215,23 +213,10 @@ def upload_sources(machine: Machine, remote: Remote, upload_inputs: bool) -> str
         is_local_input(node) for node in flake_data["locks"]["nodes"].values()
     )
 
-    def _remote_url(scheme: str) -> str:
-        remote_program_params = ""
-        if machine._class_ == "darwin":
-            if scheme == "ssh-ng":
-                remote_program_params = (
-                    "?remote-program=bash -lc 'exec nix-daemon --stdio'"
-                )
-            else:
-                remote_program_params = (
-                    "?remote-program=bash -lc 'exec nix-store --serve --write'"
-                )
-        return f"{remote.ssh_url(scheme=scheme)}{remote_program_params}"
-
     if not has_path_inputs and not upload_inputs:
         # Just copy the flake to the remote machine, we can substitute other inputs there.
         path = _flake_store_path(machine.flake, flake_data)
-        remote_url = _remote_url("ssh-ng")
+        remote_url = remote.ssh_url(scheme="ssh-ng")
         cmd = nix_command(
             [
                 "copy",
@@ -262,7 +247,7 @@ def upload_sources(machine: Machine, remote: Remote, upload_inputs: bool) -> str
     # Don't use ssh-ng here. It makes `flake archive` fail, despite root@..., with:
     #   cannot add path '/nix/store/...' because it lacks a signature by a trusted key
     # The issue is the missing `--no-check-sigs` option in `nix flake archive`.
-    remote_url = _remote_url("ssh")
+    remote_url = remote.ssh_url(scheme="ssh")
     cmd = nix_command(
         [
             "flake",
@@ -566,7 +551,6 @@ def _nixos_activate(
     raise ClanError(msg)
 
 
-@API.register
 def run_machine_update(
     machine: Machine,
     target_host: Remote | LocalHost,
@@ -577,8 +561,7 @@ def run_machine_update(
     """Update an existing machine.
 
     For NixOS machines the build → copy → profile → activate pipeline is
-    executed directly (no nixos-rebuild).  Darwin machines still use
-    darwin-rebuild.
+    executed directly (no nixos-rebuild).
 
     Args:
         machine: The Machine instance to deploy.
@@ -619,26 +602,14 @@ def run_machine_update(
         else:
             flake_store_path = _flake_store_path(machine.flake)
 
-        if machine._class_ == "nixos":
-            _update_nixos(
-                machine=machine,
-                flake_store_path=flake_store_path,
-                build_host=_build_host,
-                target_host=_target_host,
-                target_host_root=target_host_root,
-                specialisation=specialisation,
-            )
-        elif machine._class_ == "darwin":
-            _update_darwin(
-                machine=machine,
-                flake_store_path=flake_store_path,
-                build_host=_build_host,
-                target_host=_target_host,
-                target_host_root=target_host_root,
-            )
-        else:
-            msg = f"Unsupported machine type: {machine._class_}\n\nUpdate for this type is not handled yet.\n"
-            raise ClanError(msg)
+        _update_nixos(
+            machine=machine,
+            flake_store_path=flake_store_path,
+            build_host=_build_host,
+            target_host=_target_host,
+            target_host_root=target_host_root,
+            specialisation=specialisation,
+        )
 
 
 def _update_nixos(
@@ -671,7 +642,7 @@ def _update_nixos(
 
     # 2. Copy closure to target (only when build host ≠ target host).
     #    NIX_SSHOPTS carries the SSH options that ``nix copy`` needs to
-    #    reach the target (e.g. ProxyCommand for iroh/tor).
+    #    reach the target (e.g. ProxyCommand).
     if build_host is not target_host_root:
         copy_env: dict[str, str] | None = (
             target_host.nix_ssh_env(control_master=False)
@@ -702,55 +673,4 @@ def _update_nixos(
     # 3 + 4. Set profile and activate
     _nixos_activate(
         config_path, target_host_root, machine.name, specialisation=specialisation
-    )
-
-
-def _build_darwin_rebuild_cmd(
-    machine_name: str,
-    flake_store_path: str,
-    nix_options: list[str],
-) -> list[str]:
-    """Build the darwin-rebuild switch command.
-
-    The flake reference must use plain ``#name`` syntax without extra quotes,
-    because ``darwin-rebuild`` passes the value directly to Nix which does not
-    expect shell-level quoting inside the fragment.
-    """
-    return [
-        "/run/current-system/sw/bin/darwin-rebuild",
-        "switch",
-        *nix_options,
-        "--flake",
-        f"{flake_store_path}#{machine_name}",
-    ]
-
-
-def _update_darwin(
-    machine: Machine,
-    flake_store_path: str,
-    build_host: "Host",
-    target_host: "Host",
-    target_host_root: "Host",
-) -> None:
-    """Darwin machines still use darwin-rebuild."""
-    nix_options = _nix_options_from_machine(machine)
-
-    if build_host is target_host:
-        build_host = target_host_root
-
-    extra_env: dict[str, str] | None = None
-    if isinstance(build_host, Remote):
-        extra_env = build_host.nix_ssh_env(control_master=False)
-
-    switch_cmd = _build_darwin_rebuild_cmd(machine.name, flake_store_path, nix_options)
-
-    build_host.run(
-        switch_cmd,
-        RunOpts(
-            log=Log.BOTH,
-            msg_color=MsgColor(stderr=AnsiColor.DEFAULT),
-            needs_user_terminal=True,
-            prefix=machine.name,
-        ),
-        extra_env=extra_env,
     )

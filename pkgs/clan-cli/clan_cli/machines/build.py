@@ -5,67 +5,16 @@ import sys
 from clan_lib.async_run import AsyncContext, AsyncOpts, AsyncRuntime
 from clan_lib.errors import ClanError
 from clan_lib.flake import require_flake
-from clan_lib.flake.flake import Flake
-from clan_lib.machines.actions import ListOptions, MachineFilter, list_machines
-from clan_lib.machines.build import BuildOptions, BuildResult, build_machine
-from clan_lib.machines.list import instantiate_inventory_to_machines
-from clan_lib.machines.machines import Machine
+from clan_lib.machines.build import BuildOptions, build_machine
 from clan_lib.machines.suggestions import validate_machine_names
 from clan_lib.vars.generate import run_generators
 
 from clan_cli.completions import (
     add_dynamic_completer,
     complete_machines,
-    complete_tags,
 )
 
 log = logging.getLogger(__name__)
-
-
-def get_machines_for_build(
-    flake: Flake,
-    explicit_names: list[str],
-    filter_tags: list[str],
-) -> list[Machine]:
-    """Get the machines to build based on CLI arguments."""
-    machines_with_tags = list_machines(
-        flake,
-        ListOptions(filter=MachineFilter(tags=filter_tags)),
-    )
-
-    if filter_tags and not machines_with_tags:
-        msg = f"No machines found with tags: {' AND '.join(filter_tags)}"
-        raise ClanError(msg)
-
-    if not explicit_names:
-        return list(
-            instantiate_inventory_to_machines(
-                flake, {name: m.data for name, m in machines_with_tags.items()}
-            ).values()
-        )
-
-    machines_to_build = []
-    valid_names = validate_machine_names(explicit_names, flake)
-
-    for name in valid_names:
-        if filter_tags:
-            machine = machines_with_tags.get(name)
-            if not machine:
-                continue
-        else:
-            all_machines_dict = list_machines(flake)
-            machine = all_machines_dict.get(name)
-            if not machine:
-                msg = f"Machine '{name}' not found"
-                raise ClanError(msg)
-
-        machines_to_build.append(Machine.from_inventory(name, flake, machine.data))
-
-    if not machines_to_build and filter_tags:
-        msg = f"No specified machines found with tags: {' AND '.join(filter_tags)}"
-        raise ClanError(msg)
-
-    return machines_to_build
 
 
 def build_command(args: argparse.Namespace) -> None:
@@ -73,30 +22,24 @@ def build_command(args: argparse.Namespace) -> None:
     try:
         flake = require_flake(args.flake)
 
-        machines_to_build = get_machines_for_build(
-            flake=flake,
-            explicit_names=args.machines,
-            filter_tags=args.tags,
-        )
+        machines = flake.list_machines()
+        machines_to_build = [
+            machines[name]
+            for name in validate_machine_names(args.machines, flake) or machines
+        ]
 
         if not machines_to_build:
             print("No machines to build.")
             return
 
         print(f"Building {len(machines_to_build)} machine(s)...")
-        if args.format != "toplevel":
-            print(f"Format: {args.format}")
 
         build_options = BuildOptions(
-            format=args.format,
             dry_run=args.dry_run,
             no_link=args.no_link,
-            no_secrets=args.no_secrets,
-            use_sandbox=not args.no_sandbox,
-            system=args.system,
         )
 
-        build_outputs: list[BuildResult] = []
+        build_outputs: list[str] = []
         errors: dict[str, Exception] = {}
 
         run_generators(machines_to_build, full_closure=False)
@@ -129,7 +72,7 @@ def build_command(args: argparse.Namespace) -> None:
                 build_outputs.append(aresult.result)
 
         for output in build_outputs:
-            print(output.build_path)
+            print(output)
 
         for machine_name, error in errors.items():
             msg = f"Build failed for {machine_name}: {error}"
@@ -152,21 +95,6 @@ def register_build_parser(parser: argparse.ArgumentParser) -> None:
     )
     add_dynamic_completer(machines_parser, complete_machines)
 
-    tag_parser = parser.add_argument(
-        "--tags",
-        nargs="+",
-        default=[],
-        help="Tags that machines should be queried for. Multiple tags will intersect.",
-    )
-    add_dynamic_completer(tag_parser, complete_tags)
-
-    parser.add_argument(
-        "--format",
-        type=str,
-        default="toplevel",
-        help="Build format: 'toplevel' for special builds, or any format name for config.system.build.images.{format} (e.g., 'iso', 'sd-card'). Default: %(default)s.",
-    )
-
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -177,26 +105,6 @@ def register_build_parser(parser: argparse.ArgumentParser) -> None:
         "--no-link",
         action="store_true",
         help="Do not create result symlinks.",
-    )
-
-    parser.add_argument(
-        "--no-secrets",
-        action="store_true",
-        help="Do not embed secrets into the built image. By default, image formats (e.g., iso) embed the machine's secret decryption key.",
-    )
-
-    parser.add_argument(
-        "--no-sandbox",
-        action="store_true",
-        help="Disable sandboxing when executing generators and image scripts. WARNING: potentially executing untrusted code from external clan modules.",
-        default=False,
-    )
-
-    parser.add_argument(
-        "--system",
-        type=str,
-        default=None,
-        help="Target system to build for (e.g. 'x86_64-linux', 'aarch64-linux'). Routes the build through clanInternals.machines.<system>.<name>, which mkForces nixpkgs.hostPlatform to <system>. Use for installer-style machines that don't pin nixpkgs.hostPlatform; for normal machines, omit and let the machine's own hostPlatform win.",
     )
 
     parser.set_defaults(func=build_command)

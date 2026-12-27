@@ -7,9 +7,9 @@ from typing import Literal
 
 from clan_cli.machines.hardware import HardwareConfig
 
-from clan_lib.api import API
 from clan_lib.cmd import Log, RunOpts, run
 from clan_lib.git import commit_file
+from clan_lib.machines.inventory import set_installed_at
 from clan_lib.machines.machines import Machine
 from clan_lib.machines.nixos_anywhere import (
     add_debug,
@@ -23,19 +23,14 @@ from clan_lib.machines.nixos_anywhere import (
     add_target_private_key,
     add_test_store_workaround,
     setup_environ,
-    wrap_nix_shell,
 )
-from clan_lib.nix import nix_config
+from clan_lib.nix import nix_config, nix_shell
 from clan_lib.nix_selectors import (
     vars_generators_files,
     vars_generators_metadata,
-    vars_settings_public_module,
-    vars_settings_secret_module,
 )
-from clan_lib.persist.inventory_store import InventoryStore
-from clan_lib.persist.path_utils import set_value_by_path
 from clan_lib.ssh.remote import Remote
-from clan_lib.vars.generate import get_flake_generators, run_generators
+from clan_lib.vars.generate import run_generators
 from clan_lib.vars.generator import get_machine_generators
 
 log = logging.getLogger(__name__)
@@ -57,7 +52,6 @@ class InstallOptions:
     persist_state: bool = True
 
 
-@API.register
 def run_machine_install(opts: InstallOptions, target_host: Remote) -> None:
     """Install a machine using nixos-anywhere.
 
@@ -84,13 +78,9 @@ def run_machine_install(opts: InstallOptions, target_host: Remote) -> None:
         [
             vars_generators_metadata(system, [machine_name]),
             vars_generators_files(system, [machine_name]),
-            vars_settings_secret_module(system, [machine_name]),
-            vars_settings_public_module(system, [machine_name]),
         ],
     )
 
-    # Notify the UI about what we are doing
-    # TODO: rework notify_install_step(Step.GENERATORS)
     run_generators([machine], generators=None, full_closure=False)
 
     with (
@@ -102,10 +92,6 @@ def run_machine_install(opts: InstallOptions, target_host: Remote) -> None:
         # /tmp-234/activation_secrets/
         activation_secrets = base_directory / "activation_secrets"
 
-        # Notify the UI about what we are doing
-        # TODO: rework notify_install_step(Step.UPLOAD_SECRETS)
-
-        # Get upload directory, falling back if backend doesn't support remote install
         secrets_target_dir = machine.secret_vars_store.get_upload_directory(
             machine.name
         )
@@ -113,13 +99,11 @@ def run_machine_install(opts: InstallOptions, target_host: Remote) -> None:
         upload_dir = activation_secrets / secrets_target_dir.lstrip("/")
 
         upload_dir.mkdir(parents=True)
-        machine_generators = get_machine_generators([machine.name], machine.flake)
-        flake_generators = get_flake_generators(machine.flake)
-        all_generators = machine_generators + list(flake_generators.values())
+        generators = get_machine_generators([machine.name], machine.flake)
 
         # /tmp-234/activation_secrets/var/lib/sops-nix/{activation,key.txt}
         machine.secret_vars_store.populate_dir(
-            all_generators,
+            generators,
             machine.name,
             upload_dir,
             phases=["activation", "users", "services"],
@@ -129,7 +113,7 @@ def run_machine_install(opts: InstallOptions, target_host: Remote) -> None:
         partitioning_secrets = base_directory / "partitioning_secrets"
         partitioning_secrets.mkdir(parents=True)
         machine.secret_vars_store.populate_dir(
-            all_generators,
+            generators,
             machine.name,
             partitioning_secrets,
             phases=["partitioning"],
@@ -200,12 +184,9 @@ def run_machine_install(opts: InstallOptions, target_host: Remote) -> None:
         cmd = add_nix_options(cmd, machine)
         cmd = add_ssh_options(cmd, target_host)
         cmd = add_target(cmd, target_host)
-        cmd = wrap_nix_shell(cmd, target_host)
+        cmd = nix_shell(["nixos-anywhere"], cmd)
 
         def run_phase(phase: str) -> None:
-
-            # notification = install_steps.get(phase, Step.NIXOS_ANYWHERE)
-            # TODO: rework notify_install_step(notification)
             run(
                 [*cmd, "--phases", phase],
                 RunOpts(
@@ -234,16 +215,4 @@ def run_machine_install(opts: InstallOptions, target_host: Remote) -> None:
             )
 
     if opts.persist_state:
-        inventory_store = InventoryStore(machine.flake)
-        inventory = inventory_store.read()
-
-        set_value_by_path(
-            inventory,
-            f"machines.{machine.name}.installedAt",
-            # Cut of the milliseconds
-            int(time()),
-        )
-        inventory_store.write(
-            inventory,
-            f"update install time of {machine.name}",
-        )
+        set_installed_at(machine.flake, machine.name, int(time()))

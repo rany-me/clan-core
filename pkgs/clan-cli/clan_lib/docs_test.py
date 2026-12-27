@@ -3,17 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from clan_lib.docs import (
-    DOCS_BASE_URL,
-    DOCS_VERSION,
-    guides_url,
-    reference_url,
-)
+from clan_lib.docs import DOCS_URL, guides_url
 
 # clan_lib/ -> pkgs/clan-cli/
 _CLI_ROOT = Path(__file__).parent.parent
 
-# Source directories whose `docs_url()` calls are validated against the docs.
+# Source directories whose `guides_url()` calls are validated against the docs.
 _SOURCE_ROOTS = ("clan_cli", "clan_lib")
 
 
@@ -58,19 +53,16 @@ def _collect_function_calls(function_name: str) -> list[tuple[Path, int, str]]:
     return calls
 
 
-def test_docs_url_builds_versioned_url() -> None:
-    assert guides_url("guides/backups/intro-to-backups") == (
-        f"{DOCS_BASE_URL}/{DOCS_VERSION}/guides/backups/intro-to-backups"
+def test_guides_url() -> None:
+    assert guides_url("guides/networking") == f"{DOCS_URL}/guides/networking.md"
+    assert guides_url("/guides/networking/#ssh") == (
+        f"{DOCS_URL}/guides/networking.md#ssh"
     )
-    assert guides_url("/guides/specialisations/") == (
-        f"{DOCS_BASE_URL}/{DOCS_VERSION}/guides/specialisations"
-    )
-    assert guides_url("") == f"{DOCS_BASE_URL}/{DOCS_VERSION}"
 
 
 @pytest.mark.with_core
 def test_guides_url_pages_exist(clan_core: Path) -> None:
-    """Every `docs_url()` call in the CLI must reference an existing docs page."""
+    """Every `guides_url()` call in the CLI must reference an existing docs page."""
     docs_src = clan_core / "docs" / "src"
     assert docs_src.is_dir(), (
         f"Documentation source not found at {docs_src}. The clan-core checkout "
@@ -83,9 +75,6 @@ def test_guides_url_pages_exist(clan_core: Path) -> None:
     missing: list[str] = []
     for py_file, lineno, page in calls:
         page_path = page.split("#", 1)[0].strip("/")
-        if not page_path:
-            # The empty path links to the documentation home page.
-            continue
         if not (docs_src / f"{page_path}.md").is_file():
             rel = py_file.relative_to(_CLI_ROOT)
             missing.append(f"{rel}:{lineno} -> docs/src/{page_path}.md")
@@ -93,7 +82,3 @@ def test_guides_url_pages_exist(clan_core: Path) -> None:
     assert not missing, "guides_url() points at missing documentation pages:\n  " + (
         "\n  ".join(missing)
     )
-
-
-def test_reference_url() -> None:
-    assert reference_url("cli") == f"{DOCS_BASE_URL}/{DOCS_VERSION}/reference/cli"

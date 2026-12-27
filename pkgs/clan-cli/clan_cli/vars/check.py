@@ -3,7 +3,6 @@ import logging
 
 from clan_cli.completions import add_dynamic_completer, complete_machines
 from clan_lib.flake import require_flake
-from clan_lib.machines.list import list_full_machines
 from clan_lib.vars.check import check_vars
 
 log = logging.getLogger(__name__)
@@ -11,7 +10,7 @@ log = logging.getLogger(__name__)
 
 def check_command(args: argparse.Namespace) -> None:
     flake = require_flake(args.flake)
-    machines = list(list_full_machines(flake).values())
+    machines = list(flake.list_machines().values())
 
     if len(args.machines) > 0:
         machines = list(

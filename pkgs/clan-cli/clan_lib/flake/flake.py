@@ -1,4 +1,3 @@
-import importlib
 import json
 import logging
 import os
@@ -7,7 +6,7 @@ import shlex
 import traceback
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
-from functools import cache, cached_property
+from functools import cache
 from hashlib import sha1
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -24,15 +23,10 @@ from clan_lib.nix import (
     nix_metadata,
     nix_test_store,
 )
-from clan_lib.nix_selectors import get_machine_prefix
+from clan_lib.nix_selectors import MACHINES
 
 if TYPE_CHECKING:
-    from clan_lib.machines.actions import (
-        ListOptions,
-        MachineResponse,
-    )
     from clan_lib.machines.machines import Machine
-    from clan_lib.vars._types import StoreBase
 
 log = logging.getLogger(__name__)
 
@@ -207,11 +201,11 @@ class ClanSelectError(ClanError):
         if selectors == []:
             msg = "failed to select []\n"
         elif len(selectors) == 1:
-            msg = f"Error on: $ clan select '{selectors[0]}'\n"
+            msg = f"Error selecting '{selectors[0]}'\n"
         else:
             msg = "Error while executing:"
             for selector in selectors:
-                msg += f"$ clan select '{selector}'\n"
+                msg += f"  '{selector}'\n"
 
         self.selectors = selectors
         self.failed_attr = attribute
@@ -865,14 +859,6 @@ class Flake:
             raise ClanError(msg)
         return self._is_local
 
-    def get_input_names(self) -> list[str]:
-        log.debug("flake.get_input_names is deprecated and will be removed")
-        # inputs with flake = false do not have a _type attribute
-        flakes = self.select("inputs.*.?_type")
-
-        #  filter out keys that do not have a _type attribute
-        return list(filter(lambda key: "_type" in flakes[key], flakes.keys()))
-
     @property
     def path(self) -> Path:
         if self._path is None:
@@ -893,18 +879,6 @@ class Flake:
             self._cache.load_from_file(path)
         except (OSError, json.JSONDecodeError, KeyError, ValueError) as e:
             log.warning(f"Failed load eval cache: {e}. Continue without cache")
-
-    @cached_property
-    def public_vars_store(self) -> "StoreBase":
-        public_module = self.select("clanInternals.vars.settings.publicModule")
-        module = importlib.import_module(public_module)
-        return module.VarsStore(flake=self)
-
-    @cached_property
-    def secret_vars_store(self) -> "StoreBase":
-        secret_module = self.select("clanInternals.vars.settings.secretModule")
-        module = importlib.import_module(secret_module)
-        return module.VarsStore(flake=self)
 
     def prefetch(self) -> None:
         """Loads the flake into the store and populates self.store_path and self.hash such that the flake can evaluate locally and offline"""
@@ -1176,7 +1150,7 @@ class Flake:
             self._record_cache_miss(f"Cache miss for selector: {selector}")
             self.get_from_nix([selector])
         else:
-            log.debug(f"(cached) $ clan select {shlex.quote(selector)}")
+            log.debug(f"(cached) select {shlex.quote(selector)}")
 
         try:
             return self._cache.select(selector)
@@ -1197,30 +1171,16 @@ class Flake:
             apply: Optional function to apply to the result
 
         """
-        system = current_system()
-        prefix = get_machine_prefix()
-        return self.select(f'{prefix}."{system}"."{machine_name}".{selector}')
+        return self.select(
+            f'{MACHINES}."{current_system()}"."{machine_name}".{selector}'
+        )
 
-    def list_machines(
-        self,
-        opts: "ListOptions | None" = None,
-    ) -> "dict[str, MachineResponse]":
-        """List machines of a clan"""
-        from clan_lib.machines.actions import list_machines  # noqa: PLC0415
-
-        return list_machines(self, opts)
-
-    def list_machines_full(self) -> dict[str, "Machine"]:
-        """List machines of a clan as full Machine objects.
-
-        Returns:
-            A dict mapping machine names to Machine objects
-
-        """
+    def list_machines(self) -> dict[str, "Machine"]:
+        """The machines of the clan, by name"""
+        from clan_lib.machines.inventory import list_machines  # noqa: PLC0415
         from clan_lib.machines.machines import Machine  # noqa: PLC0415
 
-        machine_responses = self.list_machines()
-        return {name: Machine(name=name, flake=self) for name in machine_responses}
+        return {name: Machine(name=name, flake=self) for name in list_machines(self)}
 
 
 def require_flake(flake: Flake | None) -> Flake:

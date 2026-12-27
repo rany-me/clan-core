@@ -19,19 +19,15 @@ from clan_lib.colors import AnsiColor
 from clan_lib.errors import ClanError, indent_command  # Assuming these are available
 from clan_lib.nix import nix_shell
 from clan_lib.ssh.host_key import HostKeyCheck, hostkey_to_ssh_opts
-from clan_lib.ssh.socks_wrapper import SocksWrapper
 from clan_lib.ssh.sudo_askpass_proxy import SudoAskpassProxy
 
 # Constants for URL parsing
 EXPECTED_URL_PARTS = 2  # Expected parts when splitting on '?' or '='
 
 if TYPE_CHECKING:
-    from clan_lib.network.check import ConnectionOptions
+    from clan_lib.ssh.check import ConnectionOptions
 
 cmdlog = logging.getLogger(__name__)
-
-# Seconds until a message is printed when _run produces no output.
-NO_OUTPUT_TIMEOUT = 20
 
 
 @dataclass(frozen=True)
@@ -46,8 +42,6 @@ class Remote:
     host_key_check: HostKeyCheck = "ask"
     verbose_ssh: bool = False
     ssh_options: dict[str, str] = field(default_factory=dict)
-    socks_port: int | None = None
-    socks_wrapper: SocksWrapper | None = None
 
     _control_path_dir: Path | None = None
     _askpass_path: str | None = None
@@ -71,8 +65,6 @@ class Remote:
         private_key: Path | None = None,
         password: str | None = None,
         forward_agent: bool | None = None,
-        socks_port: int | None = None,
-        socks_wrapper: SocksWrapper | None = None,
         command_prefix: str | None = None,
         port: int | None = None,
         ssh_options: dict[str, str] | None = None,
@@ -93,10 +85,6 @@ class Remote:
             ),
             verbose_ssh=self.verbose_ssh,
             ssh_options=ssh_options or self.ssh_options,
-            socks_port=socks_port if socks_port is not None else self.socks_port,
-            socks_wrapper=socks_wrapper
-            if socks_wrapper is not None
-            else self.socks_wrapper,
             _control_path_dir=self._control_path_dir,
             _askpass_path=self._askpass_path,
         )
@@ -161,7 +149,6 @@ class Remote:
                 host_key_check=self.host_key_check,
                 verbose_ssh=self.verbose_ssh,
                 ssh_options=self.ssh_options,
-                socks_port=self.socks_port,
                 _control_path_dir=Path(temp_dir),
                 _askpass_path=self._askpass_path,
             )
@@ -248,7 +235,6 @@ class Remote:
                 host_key_check=self.host_key_check,
                 verbose_ssh=self.verbose_ssh,
                 ssh_options=self.ssh_options,
-                socks_port=self.socks_port,
                 _control_path_dir=self._control_path_dir,
                 _askpass_path=askpass_path,
             )
@@ -345,7 +331,7 @@ class Remote:
         # NIX_SSHOPTS with ``shellSplitString`` which honours single quotes,
         # double quotes, and backslash escaping — just like a POSIX shell.
         # We shell-quote each option so that values containing spaces (e.g.
-        # ``ProxyCommand dumbpipe connect <ticket>``) survive the split.
+        # ``ProxyCommand ssh -W %h:%p jumphost``) survive the split.
         env["NIX_SSHOPTS"] = " ".join(
             shlex.quote(opt)
             for opt in self._ssh_cmd_opts(control_master=control_master)
@@ -364,14 +350,6 @@ class Remote:
         ssh_opts.extend(hostkey_to_ssh_opts(self.host_key_check))
         if self.private_key:
             ssh_opts.extend(["-i", str(self.private_key)])
-
-        if self.socks_port:
-            ssh_opts.extend(
-                [
-                    "-o",
-                    f"ProxyCommand=nc -x localhost:{self.socks_port} -X 5 %h %p",
-                ],
-            )
 
         if control_master:
             if self._control_path_dir is None:
@@ -426,9 +404,6 @@ class Remote:
             current_ssh_opts.extend(["-v"])
         if tty:
             current_ssh_opts.extend(["-t"])
-
-        if self.socks_port:
-            packages.append("netcat")
 
         cmd = [
             *password_args,
@@ -501,12 +476,12 @@ class Remote:
         self,
         opts: "ConnectionOptions | None" = None,
     ) -> None:
-        from clan_lib.network.check import check_machine_ssh_reachable  # noqa: PLC0415
+        from clan_lib.ssh.check import check_machine_ssh_reachable  # noqa: PLC0415
 
         return check_machine_ssh_reachable(self, opts)
 
     def check_machine_ssh_login(self) -> None:
-        from clan_lib.network.check import check_machine_ssh_login  # noqa: PLC0415
+        from clan_lib.ssh.check import check_machine_ssh_login  # noqa: PLC0415
 
         return check_machine_ssh_login(self)
 

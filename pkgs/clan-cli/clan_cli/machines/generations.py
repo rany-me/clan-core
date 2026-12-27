@@ -7,7 +7,6 @@ from clan_lib.errors import ClanError, text_heading
 from clan_lib.flake import require_flake
 from clan_lib.machines.generations import MachineGeneration, get_machine_generations
 from clan_lib.machines.machines import Machine
-from clan_lib.network.network import get_best_remote
 from clan_lib.ssh.host_key import HostKeyCheck
 from clan_lib.ssh.localhost import LocalHost
 from clan_lib.ssh.remote import Remote
@@ -15,7 +14,6 @@ from clan_lib.ssh.remote import Remote
 from clan_cli.completions import (
     add_dynamic_completer,
     complete_machines,
-    complete_tags,
 )
 from clan_cli.machines.update import get_machines_for_update
 
@@ -116,7 +114,7 @@ def print_summary_table(
 def generations_command(args: argparse.Namespace) -> None:
     flake = require_flake(args.flake)
 
-    machines_to_update = get_machines_for_update(flake, args.machines, args.tags)
+    machines_to_update = get_machines_for_update(flake, args.machines)
 
     if args.target_host is not None and len(machines_to_update) > 1:
         msg = "Target Host can only be set for one machines"
@@ -137,10 +135,9 @@ def generations_command(args: argparse.Namespace) -> None:
                     ).override(host_key_check=host_key_check)
             else:
                 try:
-                    with get_best_remote(machine) as _remote:
-                        target_host = machine.target_host().override(
-                            host_key_check=host_key_check
-                        )
+                    target_host = machine.target_host().override(
+                        host_key_check=host_key_check
+                    )
                 except ClanError:
                     log.warning(
                         f"Skipping {machine.name} as it has no target host configured."
@@ -181,7 +178,7 @@ def generations_command(args: argparse.Namespace) -> None:
         successful_machines[machine] = mgenerations
 
     # Check if specific machines were requested
-    specific_machines_requested = bool(args.machines or args.tags)
+    specific_machines_requested = bool(args.machines)
 
     if specific_machines_requested:
         # Print detailed generations for each machine
@@ -203,17 +200,9 @@ def register_generations_parser(parser: argparse.ArgumentParser) -> None:
         nargs="*",
         default=[],
         metavar="MACHINE",
-        help="Machine to update. If no machines are specified, all machines that don't require explicit updates will be updated.",
+        help="Machine to list generations of. Without one, the current generation of every machine is shown.",
     )
     add_dynamic_completer(machines_parser, complete_machines)
-
-    tag_parser = parser.add_argument(
-        "--tags",
-        nargs="+",
-        default=[],
-        help="Tags that machines should be queried for. Multiple tags will intersect.",
-    )
-    add_dynamic_completer(tag_parser, complete_tags)
 
     parser.add_argument(
         "--host-key-check",
@@ -224,6 +213,6 @@ def register_generations_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--target-host",
         type=str,
-        help="Address of the machine to update, in the format of user@host:1234.",
+        help="Address of the machine, in the format of user@host:1234.",
     )
     parser.set_defaults(func=generations_command)

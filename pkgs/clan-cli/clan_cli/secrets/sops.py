@@ -1,6 +1,5 @@
 import dataclasses
 import enum
-import io
 import json
 import logging
 import os
@@ -11,7 +10,7 @@ from collections.abc import Iterable
 from contextlib import suppress
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import IO, Any
+from typing import Any
 
 from clan_lib.cmd import Log, RunOpts, run
 from clan_lib.dirs import runtime_deps_flake, user_config_dir
@@ -30,7 +29,6 @@ log = logging.getLogger(__name__)
 
 class KeyType(enum.Enum):
     AGE = enum.auto()
-    PGP = enum.auto()
 
     def __str__(self) -> str:
         return self.name
@@ -41,64 +39,19 @@ class KeyType(enum.Enum):
             return cls.__members__.get(value.upper())
         return None
 
-    @property
-    def sops_recipient_attr(self) -> str:
-        """Name of the attribute to get the recipient key from a Sops file."""
-        if self == self.AGE:
-            return "recipient"
-        if self == self.PGP:
-            return "fp"
-        msg = (
-            f"KeyType is not properly implemented: "
-            f'"sops_recipient_attr" is missing for key type "{self.name}"'
-        )
-        raise ClanError(msg)
-
     def collect_public_keys(self) -> list["SopsKey"]:
         keyring = []
 
-        if self == self.AGE:
-
-            def maybe_read_from_path(key_path: Path) -> None:
-                try:
-                    # as in parse.go in age:
-                    content = Path(key_path).read_text().strip()
-
-                    try:
-                        for public_key in get_public_age_keys(content):
-                            log.debug(
-                                f"Found age public key from a private key "
-                                f"in {key_path}: {public_key}",
-                            )
-
-                            keyring.append(
-                                SopsKey(
-                                    pubkey=public_key,
-                                    username="",
-                                    key_type=self,
-                                    source=str(key_path),
-                                ),
-                            )
-                    except ClanError as e:
-                        error_msg = f"Failed to read age keys from {key_path}"
-                        raise ClanError(error_msg) from e
-
-                except FileNotFoundError:
-                    return
-                except OSError as ex:
-                    log.warning(f"Could not read age keys from {key_path}", exc_info=ex)
-
-            if keys := os.environ.get("SOPS_AGE_KEY"):
-                # SOPS_AGE_KEY is fed into age.ParseIdentities by Sops, and
-                # reads identities line by line. See age/keysource.go in
-                # Sops, and age/parse.go in Age.
-                content = keys.strip()
+        def maybe_read_from_path(key_path: Path) -> None:
+            try:
+                # as in parse.go in age:
+                content = Path(key_path).read_text().strip()
 
                 try:
                     for public_key in get_public_age_keys(content):
                         log.debug(
                             f"Found age public key from a private key "
-                            f"in the environment (SOPS_AGE_KEY): {public_key}",
+                            f"in {key_path}: {public_key}",
                         )
 
                         keyring.append(
@@ -106,38 +59,50 @@ class KeyType(enum.Enum):
                                 pubkey=public_key,
                                 username="",
                                 key_type=self,
-                                source="SOPS_AGE_KEY",
+                                source=str(key_path),
                             ),
                         )
                 except ClanError as e:
-                    error_msg = "Failed to read age keys from SOPS_AGE_KEY"
+                    error_msg = f"Failed to read age keys from {key_path}"
                     raise ClanError(error_msg) from e
 
-            # Sops will try every location, see age/keysource.go
-            elif key_path := os.environ.get("SOPS_AGE_KEY_FILE"):
-                maybe_read_from_path(Path(key_path))
-            else:
-                maybe_read_from_path(user_config_dir() / "sops/age/keys.txt")
+            except FileNotFoundError:
+                return
+            except OSError as ex:
+                log.warning(f"Could not read age keys from {key_path}", exc_info=ex)
 
-            return keyring
+        if keys := os.environ.get("SOPS_AGE_KEY"):
+            # SOPS_AGE_KEY is fed into age.ParseIdentities by Sops, and
+            # reads identities line by line. See age/keysource.go in
+            # Sops, and age/parse.go in Age.
+            content = keys.strip()
 
-        if self == self.PGP:
-            if pgp_fingerprints := os.environ.get("SOPS_PGP_FP"):
-                for fp in pgp_fingerprints.strip().split(","):
-                    msg = f"Found PGP public key in the environment (SOPS_PGP_FP): {fp}"
-                    log.debug(msg)
+            try:
+                for public_key in get_public_age_keys(content):
+                    log.debug(
+                        f"Found age public key from a private key "
+                        f"in the environment (SOPS_AGE_KEY): {public_key}",
+                    )
+
                     keyring.append(
                         SopsKey(
-                            pubkey=fp,
+                            pubkey=public_key,
                             username="",
                             key_type=self,
-                            source="SOPS_PGP_FP",
+                            source="SOPS_AGE_KEY",
                         ),
                     )
-            return keyring
+            except ClanError as e:
+                error_msg = "Failed to read age keys from SOPS_AGE_KEY"
+                raise ClanError(error_msg) from e
 
-        msg = f"KeyType {self.name.lower()} is missing an implementation for collect_public_keys"
-        raise ClanError(msg)
+        # Sops will try every location, see age/keysource.go
+        elif key_path := os.environ.get("SOPS_AGE_KEY_FILE"):
+            maybe_read_from_path(Path(key_path))
+        else:
+            maybe_read_from_path(user_config_dir() / "sops/age/keys.txt")
+
+        return keyring
 
 
 @dataclasses.dataclass(frozen=True, order=True)
@@ -207,15 +172,8 @@ class ExitStatus(enum.IntEnum):  # see: cmd/sops/codes/codes.go
         return ExitStatus(code) if code in ExitStatus else None
 
 
-# class Executer(Protocol):
-#     def __call__(
-#         self, cmd: list[str], *, env: dict[str, str] | None = None
-#     ) -> CmdOut: ...
-
-
 class Operation(enum.StrEnum):
     DECRYPT = "decrypt"
-    EDIT = "edit"
     ENCRYPT = "encrypt"
     UPDATE_KEYS = "updatekeys"
 
@@ -251,18 +209,10 @@ def sops_run(
         if call == Operation.DECRYPT:
             sops_cmd.append("decrypt")
         else:
-            # When sops is used to edit a file the config is only used at
-            # file creation, otherwise the keys from the existing file are
-            # used.
             sops_cmd.extend(["--config", manifest.name])
 
-            keys_by_type: dict[KeyType, list[str]] = {}
-            keys_by_type = {key_type: [] for key_type in KeyType}
-            for key in public_keys:
-                keys_by_type[key.key_type].append(key.pubkey)
-            it = keys_by_type.items()
-            key_groups = [{key_type.name.lower(): keys for key_type, keys in it}]
-            rules = {"creation_rules": [{"key_groups": key_groups}]}
+            keys = [key.pubkey for key in public_keys]
+            rules = {"creation_rules": [{"key_groups": [{"age": keys}]}]}
             json.dump(rules, manifest, indent=2)
             manifest.flush()
 
@@ -275,7 +225,6 @@ def sops_run(
                 # [1]: https://github.com/getsops/sops/blob/8c567aa8a7cf4802e251e87efc84a1c50b69d4f0/cmd/sops/main.go#L2229
                 for var in os.environ:
                     if var.startswith("SOPS_") and var not in {  # allowed:
-                        "SOPS_GPG_EXEC",
                         "SOPS_AGE_KEY",
                         "SOPS_AGE_KEY_FILE",
                     }:
@@ -283,20 +232,13 @@ def sops_run(
                 sops_cmd.extend(["encrypt", "--in-place"])
             elif call == Operation.UPDATE_KEYS:
                 sops_cmd.extend(["updatekeys", "--yes"])
-            elif call != Operation.EDIT:
-                known_operations = ",".join(Operation.__members__.values())
-                msg = (
-                    f"Unsupported sops operation {call.value} "
-                    f"(known operations: {known_operations})"
-                )
-                raise ClanError(msg)
         sops_cmd.append(str(secret_path))
 
         # Separate nixpkgs packages from flake references
         nixpkgs_plugins = [p for p in age_plugins if "#" not in p]
         flake_refs = [p for p in age_plugins if "#" in p]
 
-        cmd = nix_shell(["sops", "gnupg", *nixpkgs_plugins], sops_cmd)
+        cmd = nix_shell(["sops", *nixpkgs_plugins], sops_cmd)
 
         # Wrap with nix shell for flake refs if needed
         if flake_refs and not os.environ.get("IN_NIX_SANDBOX"):
@@ -312,11 +254,6 @@ def sops_run(
             if run_opts
             else RunOpts(env=environ)
         )
-        if call == Operation.EDIT:
-            # Use direct stdout / stderr, as else it breaks editor integration.
-            # We never need this in our UI. TUI only.
-            p1 = subprocess.run(cmd, check=False, text=True)
-            return p1.returncode, "", b""
         p = run(cmd, opts)
         return p.returncode, p.stdout, p.stdout_raw
 
@@ -405,19 +342,6 @@ def generate_private_key(out_file: Path | None = None) -> tuple[str, str]:
         return private_key, pubkey
 
 
-def get_user_name(flake_dir: Path, user: str) -> str:
-    """Ask the user for their name until a unique one is provided."""
-    while True:
-        name = input(
-            f"Your key is not yet added to the repository. Enter your user name for which your sops key will be stored in the repository [default: {user}]: ",
-        )
-        if name:
-            user = name
-        if not (flake_dir / user).exists():
-            return user
-        print(f"{flake_dir / user} already exists")
-
-
 def maybe_get_user(flake_dir: Path, keys: set[SopsKey]) -> set[SopsKey] | None:
     folder = sops_users_folder(flake_dir)
 
@@ -456,7 +380,7 @@ def ensure_admin_public_keys(flake_dir: Path) -> set[SopsKey]:
     keys = maybe_get_admin_public_keys()
 
     if not keys:
-        msg = "No SOPS key found. Please generate one with `clan secrets key generate`."
+        msg = "No SOPS key found. Please generate one with `clan vars keygen`."
         raise ClanError(msg)
 
     user_keys = maybe_get_user(flake_dir, set(keys))
@@ -495,27 +419,12 @@ def update_keys(
 
 def encrypt_file(
     secret_path: Path,
-    content: str | IO[bytes] | bytes | None,
+    content: str | bytes,
     pubkeys: list[SopsKey],
     age_plugins: list[str],
 ) -> None:
     folder = secret_path.parent
     folder.mkdir(parents=True, exist_ok=True)
-
-    if not content:
-        # This will spawn an editor to edit the file.
-        rc, _, _ = sops_run(
-            Operation.EDIT,
-            secret_path,
-            pubkeys,
-            run_opts=RunOpts(),
-            age_plugins=age_plugins,
-        )
-        status = ExitStatus.parse(rc)
-        if rc == 0 or status == ExitStatus.FILE_HAS_NOT_BEEN_MODIFIED:
-            return
-        msg = f"Failed to encrypt {secret_path}: sops exited with {status or rc}"
-        raise ClanError(msg)
 
     # lopter(2024-11-19): imo NamedTemporaryFile does RAII wrong since it
     # creates the file in __init__, when really it should be created in
@@ -530,19 +439,7 @@ def encrypt_file(
         source = NamedTemporaryFile(delete=False)  # noqa: SIM115
     try:  # swap the secret:
         with source:
-            if isinstance(content, str):
-                source.file.write(content.encode())
-            elif isinstance(content, bytes):
-                source.file.write(content)
-            elif isinstance(content, io.BufferedReader):
-                # lopter@(2024-11-19): mypy is freaking out on the 1st
-                #                      argument, idk why, it says:
-                #
-                # > Cannot infer type argument 1 of "copyfileobj"
-                shutil.copyfileobj(content, source.file)  # type: ignore[misc]
-            else:
-                msg = f"Invalid content type: {type(content)}"
-                raise ClanError(msg)
+            source.file.write(content.encode() if isinstance(content, str) else content)
         sops_run(
             Operation.ENCRYPT,
             Path(source.name),
@@ -593,29 +490,15 @@ def decrypt_file_raw(secret_path: Path, age_plugins: list[str]) -> bytes:
 
 def get_recipients(secret_path: Path) -> set[SopsKey]:
     sops_attrs = json.loads((secret_path / "secret").read_text())["sops"]
-    keys = set()
-    for key_type in KeyType:
-        recipients = sops_attrs.get(key_type.name.lower())
-        if not recipients:
-            continue
-        for recipient in recipients:
-            keys.add(
-                SopsKey(
-                    pubkey=recipient[key_type.sops_recipient_attr],
-                    username="",
-                    key_type=key_type,
-                    source="sops_file",
-                ),
-            )
-    return keys
-
-
-def get_meta(secret_path: Path) -> dict:
-    meta_path = secret_path.parent / "meta.json"
-    if not meta_path.exists():
-        return {}
-    with meta_path.open() as f:
-        return json.load(f)
+    return {
+        SopsKey(
+            pubkey=recipient["recipient"],
+            username="",
+            key_type=KeyType.AGE,
+            source="sops_file",
+        )
+        for recipient in sops_attrs.get("age") or []
+    }
 
 
 def write_key(path: Path, key: SopsKey, overwrite: bool) -> None:
@@ -640,44 +523,6 @@ def write_keys(path: Path, keys: Iterable[SopsKey], overwrite: bool) -> None:
         json.dump(contents, f, indent=2)
 
 
-def append_keys(path: Path, keys: Iterable[SopsKey]) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-
-    # key file must already exist
-    try:
-        current_keys = set(read_keys(path))
-    except FileNotFoundError:
-        msg = f"{path} does not exist."
-        raise ClanError(msg) from None
-
-    # add the specified keys to the set
-    # de-duplication is natural
-    current_keys.update(keys)
-
-    # write the new key set
-    return write_keys(path, sorted(current_keys), overwrite=True)
-
-
-def remove_keys(path: Path, keys: Iterable[SopsKey]) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-
-    # key file must already exist
-    try:
-        current_keys = set(read_keys(path))
-    except FileNotFoundError:
-        msg = f"{path} does not exist."
-        raise ClanError(msg) from None
-
-    current_keys.difference_update(keys)
-
-    if not current_keys:
-        msg = f"No keys would remain in {path}. At least one key is required. Aborting."
-        raise ClanError(msg)
-
-    # write the new key set
-    return write_keys(path, sorted(current_keys), overwrite=True)
-
-
 def parse_key(key: Any) -> SopsKey:
     if not isinstance(key, dict):
         msg = f"Expected a dict but {type(key)!r} was provided"
@@ -691,14 +536,6 @@ def parse_key(key: Any) -> SopsKey:
         msg = f"{key} does not contain a public key"
         raise ClanError(msg)
     return SopsKey(publickey, "", key_type, "key_file")
-
-
-def read_key(path: Path) -> SopsKey:
-    keys = read_keys(path)
-    if len(keys) != 1:
-        msg = f"Expected exactly one key but {len(keys)} were found"
-        raise ClanError(msg)
-    return next(iter(keys))
 
 
 def read_keys(path: Path) -> set[SopsKey]:

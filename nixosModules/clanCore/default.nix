@@ -1,27 +1,8 @@
-{ _class, lib, ... }:
 {
+  _class = "nixos";
   imports = [
-    ./backups.nix
-    ./defaults.nix
-    ./dependencies.nix
-    ./deprecations.nix
-    ./deprecated.nix
-    ./settings.nix
-    ./clanPkgs.nix
-    ./networking.nix
-    ./nix-settings.nix
-    ./options.nix
-    ./sops.nix
-    ./vars
-  ]
-  ++ lib.optionals (_class == "nixos") [
-    ./image
     ./nixos-facter.nix
-    ./postgresql
-    ./machine-id
-    ./state-version
-    ./wayland-proxy-virtwl.nix
-    ./zerotier
-    ./zfs.nix
+    ./settings.nix
+    ./vars
   ];
 }

@@ -12,6 +12,7 @@ from clan_lib.flake import Flake
 from clan_lib.machines.machines import Machine
 
 
+@pytest.mark.broken_on_darwin
 @pytest.mark.with_core
 def test_should_prompt_for_hardware_config(
     test_flake_with_core: fixtures_flakes.FlakeForTest,
@@ -54,6 +55,7 @@ def test_should_prompt_for_hardware_config(
     hardware_file.unlink()
 
 
+@pytest.mark.broken_on_darwin
 @pytest.mark.with_core
 def test_should_prompt_for_facter_update(
     test_flake_with_core: fixtures_flakes.FlakeForTest,

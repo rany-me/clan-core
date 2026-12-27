@@ -1,7 +1,6 @@
 import json
 from dataclasses import dataclass, field
 
-from clan_lib.api import API
 from clan_lib.ssh.localhost import LocalHost
 from clan_lib.ssh.remote import Remote
 
@@ -17,7 +16,6 @@ class MachineGeneration:
     current: bool = False
 
 
-@API.register
 def get_machine_generations(target_host: Remote | LocalHost) -> list[MachineGeneration]:
     """Get the nix generations installed on the target host and compare them with the machine."""
     with target_host.host_connection() as target_host_conn:

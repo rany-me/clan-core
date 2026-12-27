@@ -29,7 +29,7 @@ pytest -n0 -s
 You can also run a single test like this:
 
 ```bash
-pytest -n0 -s tests/test_secrets_cli.py::test_users
+pytest -n0 -s clan_cli/tests/test_machines_cli.py::test_machine_delete
 ```
 
 Run all checks in a sandbox

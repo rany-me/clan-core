@@ -2,9 +2,10 @@
 
 `deploy.buildHost` tells Clan to run `nix build` on a different machine than the one it is deploying to. The target host stays out of the build entirely: it only receives the finished system closure and activates it. This guide covers when you want that split, how to configure it, and the second SSH hop it introduces.
 
-:::admonition[Do I need this?]{type=note}
-Only if the machine you're deploying to is a poor fit for building. Low RAM, slow CPU, flaky network, or no access to a substituter the builder has are all good reasons. If building on the target works fine, leave `buildHost` unset.
-:::
+> [!NOTE]
+> **Do I need this?**
+>
+> Only if the machine you're deploying to is a poor fit for building. Low RAM, slow CPU, flaky network, or no access to a substituter the builder has are all good reasons. If building on the target works fine, leave `buildHost` unset.
 
 ## Background
 
@@ -16,17 +17,20 @@ Common reasons to split them:
 - The build host has a fast link to a substituter or private cache the target cannot reach.
 - You want to keep build load off a production machine.
 
-Private flake inputs are _not_ a reason to set `buildHost`. Clan evaluates your flake on your workstation, so private repositories are fetched locally and never need to be reachable from the build host. See [Private Flake Inputs](/docs/guides/private-inputs) for the full setup.
+Private flake inputs are _not_ a reason to set `buildHost`. Clan evaluates your flake on your workstation, so private repositories are fetched locally and never need to be reachable from the build host. See [Private Flake Inputs](private-inputs.md) for the full setup.
 
-:::admonition[Architectures Must Match]{type=warning}
-`nix build` on the build host compiles natively for its own system. If the target is `aarch64-linux` and the build host is `x86_64-linux`, the build produces the wrong closure. Pick a build host that matches the target's architecture, or arrange cross-compilation yourself.
-:::
+> [!WARNING]
+> **Architectures Must Match**
+>
+> `nix build` on the build host compiles natively for its own system. If the target is `aarch64-linux` and the build host is `x86_64-linux`, the build produces the wrong closure. Pick a build host that matches the target's architecture, or arrange cross-compilation yourself.
 
 ## 1. Set It in the Inventory
 
 Add `deploy.buildHost` alongside `deploy.targetHost` in `clan.nix`:
 
-```text {.nix title="clan.nix"}
+`clan.nix`:
+
+```nix
 inventory.machines.my-machine = {
   deploy.targetHost = "root@target.example.com";
   deploy.buildHost  = "root@builder.example.com";
@@ -45,17 +49,7 @@ A few examples:
 - `builder.example.com:2222`
 - `root@builder.example.com:22?IdentityFile=/path/to/key`
 
-## 2. Or Set It in the Machine Configuration
-
-You can set `buildHost` inside the NixOS configuration of the machine instead. This is useful when the deployment topology belongs with the machine, not the clan-level inventory:
-
-```text {.nix title="machines/my-machine/configuration.nix"}
-clan.core.networking.buildHost = "root@builder.example.com";
-```
-
-Prefer the inventory when you can. It keeps the topology of every machine visible in one place.
-
-## 3. Or Override from the CLI
+## 2. Or Override from the CLI
 
 For one-off deployments, `clan machines update` accepts `--build-host`:
 
@@ -69,14 +63,14 @@ Pass `localhost` to force a local build, even if the inventory names a remote bu
 clan machines update my-machine --build-host localhost
 ```
 
-:::admonition[Resolution Order]{type=note}
-Clan resolves `buildHost` in this order, highest priority first:
-
-1. `--build-host` on the command line
-2. `inventory.machines.<name>.deploy.buildHost`
-3. `clan.core.networking.buildHost` in the machine configuration
-4. Default: use `deploy.targetHost` (build on the target itself)
-:::
+> [!NOTE]
+> **Resolution Order**
+>
+> Clan resolves `buildHost` in this order, highest priority first:
+>
+> 1. `--build-host` on the command line
+> 2. `inventory.machines.<name>.deploy.buildHost`
+> 3. Default: use `deploy.targetHost` (build on the target itself)
 
 ## What Happens During a Deploy
 
@@ -100,7 +94,7 @@ The build host has to prove it is allowed to log in to the target. You have two 
 1. Install a dedicated SSH key on the build host and authorize it on the target. This is the path we recommend.
 2. Forward your local SSH agent through the build host, so it reuses the keys on your workstation. Quicker to set up, riskier to leave running.
 
-Both options, the tradeoffs, and the step-by-step setup for option 1 are covered in the [SSH Agent Forwarding](/docs/guides/ssh-agent-forwarding) guide. Work through it once per build host, then come back here.
+Both options, the tradeoffs, and the step-by-step setup for option 1 are covered in the [SSH Agent Forwarding](ssh-agent-forwarding.md) guide. Work through it once per build host, then come back here.
 
 ## First Deploy: Host Key Verification
 
@@ -117,7 +111,7 @@ The fix is to pass `--host-key-check accept-new` on the first run. Clan forwards
 clan machines update my-machine --host-key-check accept-new
 ```
 
-Subsequent deploys can drop the flag. The mechanism, and a manual alternative using `ssh-keyscan`, are covered in the [Host Key Verification](/docs/guides/ssh-agent-forwarding#host-key-verification) section of the SSH Agent Forwarding guide.
+Subsequent deploys can drop the flag. The mechanism, and a manual alternative using `ssh-keyscan`, are covered in the [Host Key Verification](ssh-agent-forwarding.md#host-key-verification) section of the SSH Agent Forwarding guide.
 
 ## Using `nixos-rebuild` Directly
 
@@ -130,21 +124,21 @@ nixos-rebuild switch \
   --build-host  root@builder.example.com
 ```
 
-Run `clan vars upload my-machine` first if your configuration uses Clan vars. The full workflow is in [NixOS Rebuild](/docs/guides/nixos-rebuild).
+Run `clan vars upload my-machine` first if your configuration uses Clan vars. The full workflow is in [NixOS Rebuild](nixos-rebuild.md).
 
 ## Troubleshooting
 
 ### Permission Denied During Closure Copy
 
-If the deploy fails with `Permission denied (publickey)` while the build host is copying the closure, the build host has no accepted key on the target. Work through the [SSH Agent Forwarding](/docs/guides/ssh-agent-forwarding) guide, which walks through installing a dedicated build-host key.
+If the deploy fails with `Permission denied (publickey)` while the build host is copying the closure, the build host has no accepted key on the target. Work through the [SSH Agent Forwarding](ssh-agent-forwarding.md) guide, which walks through installing a dedicated build-host key.
 
 ### Host Key Verification Fails After the Build Succeeds
 
-If the build finishes and the deploy then aborts with `Host key verification failed`, the build host has no `known_hosts` entry for the target. Re-run with `--host-key-check accept-new`, or seed the entry by hand. Both are covered in the [Host Key Verification](/docs/guides/ssh-agent-forwarding#host-key-verification) section.
+If the build finishes and the deploy then aborts with `Host key verification failed`, the build host has no `known_hosts` entry for the target. Re-run with `--host-key-check accept-new`, or seed the entry by hand. Both are covered in the [Host Key Verification](ssh-agent-forwarding.md#host-key-verification) section.
 
 ### The Build Runs on the Target, Not the Builder
 
-The precedence order has silently fallen through to `targetHost`. Check, in order: the `--build-host` flag you passed, the inventory entry in `clan.nix`, and `clan.core.networking.buildHost` in the machine configuration. If none is set, Clan builds on the target by design.
+The precedence order has silently fallen through to `targetHost`. Check the `--build-host` flag you passed, then the inventory entry in `clan.nix`. If neither is set, Clan builds on the target by design.
 
 ### Architecture Mismatch Between Build Host and Target
 
@@ -152,6 +146,6 @@ If the build aborts with a message along the lines of `a 'x86_64-linux' ... is r
 
 ## Related
 
-- [SSH Agent Forwarding](/docs/guides/ssh-agent-forwarding) — authenticating the second SSH hop.
-- [Private Flake Inputs](/docs/guides/private-inputs) — using private Git repositories as flake inputs without shipping credentials to the builder.
-- [NixOS Rebuild](/docs/guides/nixos-rebuild) — using `nixos-rebuild` directly instead of `clan machines update`.
+- [SSH Agent Forwarding](ssh-agent-forwarding.md) — authenticating the second SSH hop.
+- [Private Flake Inputs](private-inputs.md) — using private Git repositories as flake inputs without shipping credentials to the builder.
+- [NixOS Rebuild](nixos-rebuild.md) — using `nixos-rebuild` directly instead of `clan machines update`.

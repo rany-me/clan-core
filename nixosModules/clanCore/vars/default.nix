@@ -1,141 +1,105 @@
 {
-  _class,
-  lib,
   config,
-  options,
+  lib,
   pkgs,
   ...
 }:
 let
-  inherit (lib.types) submodule;
+  inherit (lib) mkOption types;
 
+  cfg = config.clan.core.vars;
+  inherit (config.clan.core.settings) directory;
   machineName = config.clan.core.settings.machine.name;
+
+  # Where a file ends up depends on the machine, so this can't live in file.nix.
+  fileModule =
+    { config, ... }:
+    let
+      publicValue = directory + "/vars/${config.rel_dir}/${config.name}/value";
+    in
+    lib.mkMerge [
+      (lib.mkIf config.secret {
+        path =
+          if config.neededFor == "partitioning" then
+            "/run/partitioning-secrets/${config.rel_dir}/${config.name}"
+          else if config.neededFor == "activation" then
+            "${cfg.sops.secretUploadDirectory}/activation/${config.rel_dir}/${config.name}"
+          else
+            # Only known to sops once the secret was generated
+            sopsSecrets."vars/${config.rel_dir}/${config.name}".path or "/no-such-path";
+      })
+      (lib.mkIf (!config.secret) {
+        flakePath = publicValue;
+        exists = lib.pathExists publicValue;
+        value =
+          if config.exists then
+            lib.readFile publicValue
+          else
+            # Lets mkDefault provide a value until the file was generated
+            lib.mkOptionDefault (
+              throw "Please run `clan vars generate ${machineName}` as file was not found: ${config.path}"
+            );
+      })
+    ];
+
+  sopsSecrets = config.sops.secrets;
 in
 {
-  imports = [
-    ./public/in_repo.nix
-    ./secret/sops
-    ./secret/password-store.nix
-    {
-      assertions =
-        lib.mkIf (config.clan.core.vars.enableConsistencyCheck && options.clanConfig.isDefined)
-          [
-            {
-              assertion =
-                config.clanConfig.clanInternals.vars.settings.secretStore
-                == config.clan.core.vars.settings.secretStore;
-              message = ''
-                [DEPRECATED] Machine-level vars backend configuration is deprecated and will be removed in a future release.
-
-                Machine: '${config.clan.core.settings.machine.name}' uses (${config.clan.core.vars.settings.secretStore}),
-                while your clan uses (${config.clanConfig.clanInternals.vars.settings.secretStore})
-
-                Please move your vars backend selection to the 'clan' level:
-
-                ```
-                # clan.nix / flake.nix
-
-                clan.vars.settings.secretStore = "${config.clan.core.vars.settings.secretStore}";
-                ```
-
-                Remove the machine-level configuration.
-              '';
-            }
-            {
-              assertion =
-                config.clanConfig.clanInternals.vars.settings.age.externalStore
-                == config.clan.core.vars.settings.age.externalStore;
-              message = ''
-                Machine '${config.clan.core.settings.machine.name}' overrides vars.settings.age.externalStore.
-
-                The age store location is clan-wide: the CLI only reads the
-                clan-level setting, so a per-machine override silently loses
-                secrets at activation time. Set it once at the clan level:
-
-                ```
-                # clan.nix / flake.nix
-
-                clan.vars.settings.age.externalStore = ${lib.boolToString config.clan.core.vars.settings.age.externalStore};
-                ```
-
-                Remove the machine-level configuration.
-              '';
-            }
+  options.clan.core.vars = {
+    generators = mkOption {
+      type = types.attrsOf (
+        types.submoduleWith {
+          modules = [
+            (lib.modules.importApply ./generator.nix { inherit machineName fileModule; })
+            { inherit pkgs; }
           ];
-    }
-  ]
-  ++ lib.optionals (_class == "nixos") [
-    ./secret/password-store.nix
-  ]
-  ++ [
-    ./secret/age.nix
-  ];
-
-  options.clan.core.vars = lib.mkOption {
-    description = ''
-      Generated Variables
-
-      Define generators that prompt for or generate variables and secrets to store, deploy, and rotate them easily.
-      For example, generators can be used to:
-        - prompt the user for input, like passwords or host names
-        - generate secrets like private keys automatically when they are needed
-        - output multiple values like private and public keys simultaneously
-    '';
-    type = submodule {
-      imports = [
-        ./interface.nix
-        {
-          inherit pkgs machineName;
-          globalSettings = lib.mkIf options.clanConfig.isDefined config.clanConfig.vars.settings;
         }
-        {
-          options.enableConsistencyCheck = lib.mkOption {
-            default = true;
-            internal = true;
-            visible = false;
-            description = ''
-              Disable consistency assertions between this machine and its hosting clan.
-              Temporary workaround because the nixos test-framework uses clan-core as clan.
-            '';
-          };
-        }
-      ];
+      );
+      default = { };
+      description = ''
+        Generators create files from user input and from the files of other generators,
+        for example passwords, or key pairs of which only the private key is secret.
+
+        `clan vars generate` runs them and stores the results in the clan directory.
+      '';
+    };
+
+    sops.secretUploadDirectory = mkOption {
+      type = types.path;
+      default = "/var/lib/sops-nix";
+      description = ''
+        The directory on the machine that activation secrets are uploaded to, and the
+        age private key if it is managed by the CLI.
+      '';
     };
   };
 
   config = {
-    # check all that all non-secret files have no owner/group/mode set
-    warnings = lib.foldl' (
-      warnings: generator:
-      warnings
-      ++ lib.foldl' (
-        warnings: file:
-        warnings
-        ++
-          lib.optional
-            (
-              !file.secret
-              && (
-                file.owner != "root"
-                || file.group != (if _class == "darwin" then "wheel" else "root")
-                || file.mode != "0400"
-              )
-            )
-            ''
-              The config.clan.core.vars.generators.${generator.name}.files.${file.name} is not secret:
-              ${lib.optionalString (file.owner != "root") ''
-                The owner is set to ${file.owner}, but should be root.
-              ''}
-              ${lib.optionalString (file.group != (if _class == "darwin" then "wheel" else "root")) ''
-                The group is set to ${file.group}, but should be ${if _class == "darwin" then "wheel" else "root"}.
-              ''}
-              ${lib.optionalString (file.mode != "0400") ''
-                The mode is set to ${file.mode}, but should be 0400.
-              ''}
-              This doesn't work because the file will be added to the nix store
-            ''
-      ) [ ] (lib.attrValues generator.files)
-    ) [ ] (lib.attrValues config.clan.core.vars.generators);
+    sops = {
+      secrets = import ./generators-to-sops.nix { inherit lib; } {
+        inherit directory;
+        inherit (cfg) generators;
+      };
 
+      # To get proper error messages about missing secrets we need a dummy secret file that is always present
+      defaultSopsFile = lib.mkIf config.sops.validateSopsFiles (
+        lib.mkDefault (builtins.toString (pkgs.writeText "dummy.yaml" ""))
+      );
+      age.keyFile = lib.mkIf (lib.pathExists (
+        directory + "/sops/secrets/${machineName}-age.key/secret"
+      )) (lib.mkDefault "${cfg.sops.secretUploadDirectory}/key.txt");
+    };
+
+    warnings = lib.concatMap (
+      generator:
+      lib.concatMap (
+        file:
+        lib.optional (!file.secret && (file.owner != "root" || file.group != "root" || file.mode != "0400"))
+          ''
+            clan.core.vars.generators.${generator.name}.files.${file.name} is not secret, so
+            its owner, group and mode have no effect: the file is in the Nix store.
+          ''
+      ) (lib.attrValues generator.files)
+    ) (lib.attrValues cfg.generators);
   };
 }

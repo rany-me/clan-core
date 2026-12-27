@@ -6,9 +6,8 @@ Here are some methods for debugging and testing the Clan CLI
 
 To streamline your development process, I suggest not installing `clan-cli`. Instead, clone the `clan-core` repository and add `clan-core/pkgs/clan-cli/bin` to your PATH to use the checked-out version directly.
 
-:::admonition[Note]{type=note}
-After cloning, navigate to `clan-core/pkgs/clan-cli` and execute `direnv allow` to activate the devshell. This will set up a symlink to nixpkgs at a specific location; without it, `clan-cli` won't function correctly.
-:::
+> [!NOTE]
+> After cloning, navigate to `clan-core/pkgs/clan-cli` and execute `direnv allow` to activate the devshell. This will set up a symlink to nixpkgs at a specific location; without it, `clan-cli` won't function correctly.
 
 With this setup, you can easily use [breakpoint()](https://docs.python.org/3/library/pdb.html) to inspect the application's internal state as needed.
 
@@ -28,29 +27,14 @@ pkgs.mkShell {
 
 ## Debugging nixos-anywhere
 
-If you encounter a bug in a complex shell script such as `nixos-anywhere`, start by replacing the `nixos-anywhere` command with a local checkout of the project, look in the [contribution](/docs/guides/contributing/CONTRIBUTING) section for an example.
+If you encounter a bug in a complex shell script such as `nixos-anywhere`, start by replacing the `nixos-anywhere` command with a local checkout of the project, look in the [contribution](CONTRIBUTING.md) section for an example.
 
 ## The Debug Flag
 
 You can enhance your debugging process with the `--debug` flag in the `clan` command. When you add this flag to any command, it displays all subprocess commands initiated by `clan` in a readable format, along with the source code position that triggered them. This feature makes it easier to understand and trace what's happening under the hood.
 
 ```bash
-$ clan machines list --debug
-Debug log activated
-nix \
-    --extra-experimental-features 'nix-command flakes' \
-    eval \
-    --show-trace --json \
-    --print-build-logs '/home/qubasa/Projects/qubasas-clan#clanInternals.machines.x86_64-linux' \
-    --apply builtins.attrNames \
-    --json
-Caller: ~/Projects/clan-core/pkgs/clan-cli/clan_cli/machines/list.py:96::list_nixos_machines
-
-warning: Git tree '/home/qubasa/Projects/qubasas-clan' is dirty
-demo
-gchq-local
-wintux
-
+clan machines list --debug
 ```
 
 ## VS Code
@@ -67,7 +51,7 @@ To trace the origin of print messages in `clan-cli`, you can enable special debu
     export TRACE_PRINT=1
     ```
 
-    When running commands with `--debug`, every print will show where it was triggered in the code.
+  When running commands with `--debug`, every print will show where it was triggered in the code.
 
 - To see a deeper stack trace for each print, set `TRACE_DEPTH` to the desired number of stack frames (e.g., 3):
 
@@ -106,36 +90,9 @@ To quickly show all possible packages and tests execute:
 nix flake show
 ```
 
-Under `checks` you will find all tests that are executed in our CI. Under `packages` you find all our projects.
+Under `checks` you will find all tests that are available. Under `packages` you find all our projects.
 
-```console
-git+file:///home/lhebendanz/Projects/clan-core
-├───checks
-│   └───x86_64-linux
-│       ├───borgbackup omitted (use '--all-systems' to show)
-│       ├───check-for-breakpoints omitted (use '--all-systems' to show)
-│       ├───clan-dep-age omitted (use '--all-systems' to show)
-│       ├───clan-dep-bash omitted (use '--all-systems' to show)
-│       ├───clan-dep-e2fsprogs omitted (use '--all-systems' to show)
-│       ├───clan-dep-fakeroot omitted (use '--all-systems' to show)
-│       ├───clan-dep-git omitted (use '--all-systems' to show)
-│       ├───clan-dep-nix omitted (use '--all-systems' to show)
-│       ├───clan-dep-openssh omitted (use '--all-systems' to show)
-│       ├───"clan-dep-python3.11-mypy" omitted (use '--all-systems' to show)
-├───packages
-│   └───x86_64-linux
-│       ├───clan-cli omitted (use '--all-systems' to show)
-│       ├───clan-cli-docs omitted (use '--all-systems' to show)
-│       ├───clan-ts-api omitted (use '--all-systems' to show)
-│       ├───default omitted (use '--all-systems' to show)
-│       ├───docs omitted (use '--all-systems' to show)
-│       ├───editor omitted (use '--all-systems' to show)
-└───templates
-    ├───default: template: Initialize a new clan flake
-    └───default: template: Initialize a new clan flake
-```
-
-You can execute every test separately by following the tree path `nix run .#checks.x86_64-linux.clan-pytest -L` for example.
+You can execute every test separately by following the tree path `nix build .#checks.x86_64-linux.clan-pytest-without-core -L` for example.
 
 ## Test Locally in Devshell with Breakpoints
 
@@ -148,7 +105,7 @@ To test the CLI locally in a development environment and set breakpoints for deb
    pytest -n0 -s --maxfail=1 ./tests/test_nameofthetest.py
     ```
 
-    You can place `breakpoint()` in your Python code where you want to trigger a breakpoint for debugging.
+   You can place `breakpoint()` in your Python code where you want to trigger a breakpoint for debugging.
 
 ## Test Locally in a Nix Sandbox
 

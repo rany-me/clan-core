@@ -1,13 +1,11 @@
 import logging
 import os
 import sys
-import urllib.parse
-from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from clan_lib.errors import ClanError
-from clan_lib.nix_selectors import inventory_relative_directory, source_info
+from clan_lib.nix_selectors import inventory_relative_directory
 
 if TYPE_CHECKING:
     from clan_lib.flake import Flake
@@ -37,12 +35,6 @@ def get_clan_flake_toplevel() -> Path | None:
         return None
 
 
-def clan_key_safe(flake_url: str) -> str:
-    """Only embed the url in the path, not the clan name, as it would involve eval."""
-    quoted_url = urllib.parse.quote_plus(flake_url)
-    return f"{quoted_url}"
-
-
 def find_toplevel(top_level_files: list[str]) -> Path | None:
     """Returns the path to the toplevel of the clan flake"""
     for project_file in top_level_files:
@@ -55,38 +47,6 @@ def find_toplevel(top_level_files: list[str]) -> Path | None:
     return None
 
 
-def clan_core_flake() -> Path:
-    """Returns the path to the clan core flake."""
-    return module_root().parent.parent.parent
-
-
-class TemplateType(Enum):
-    CLAN = "clan"
-    DISK = "disk"
-    MACHINE = "machine"
-
-
-def clan_templates(template_type: TemplateType | None = None) -> Path:
-    template_path = module_root().parent.parent.parent / "templates"
-
-    if template_type is not None:
-        template_path /= template_type.value
-
-    if template_path.exists():
-        return template_path
-
-    template_path = module_root() / "clan_core_templates"
-
-    if template_type is not None:
-        template_path /= template_type.value
-
-    if not template_path.exists():
-        msg = f"BUG! clan core not found at {template_path}. This is an issue with packaging the cli"
-        raise ClanError(msg)
-
-    return template_path
-
-
 def user_config_dir() -> Path:
     if sys.platform == "win32":
         return Path(os.getenv("APPDATA", Path("~\\AppData\\Roaming\\").expanduser()))
@@ -96,19 +56,6 @@ def user_config_dir() -> Path:
     if sys.platform == "darwin":
         return Path("~/Library/Application Support/").expanduser()
     return Path("~/.config").expanduser()
-
-
-def user_data_dir() -> Path:
-    if sys.platform == "win32":
-        return Path(
-            Path(os.getenv("LOCALAPPDATA", Path("~\\AppData\\Local\\").expanduser())),
-        )
-    xdg_data = os.getenv("XDG_DATA_HOME")
-    if xdg_data:
-        return Path(xdg_data)
-    if sys.platform == "darwin":
-        return Path("~/Library/Application Support/").expanduser()
-    return Path("~/.local/share").expanduser()
 
 
 def user_cache_dir() -> Path:
@@ -152,24 +99,6 @@ def user_nixos_anywhere_dir() -> Path:
     return p
 
 
-def user_gcroot_dir() -> Path:
-    p = user_config_dir() / "clan" / "gcroots"
-    p.mkdir(parents=True, exist_ok=True)
-    return p
-
-
-def machine_gcroot(flake_url: str) -> Path:
-    # Always build icon so that we can symlink it to the gcroot
-    gcroot_dir = user_gcroot_dir()
-    clan_gcroot = gcroot_dir / clan_key_safe(flake_url)
-    clan_gcroot.mkdir(parents=True, exist_ok=True)
-    return clan_gcroot
-
-
-def user_history_file() -> Path:
-    return user_config_dir() / "clan" / "history"
-
-
 def machines_dir(flake: "Flake") -> Path:
     # Determine the base path
     if flake.is_local:
@@ -184,13 +113,7 @@ def machines_dir(flake: "Flake") -> Path:
     # Get the clan directory configuration from Nix
     # This is computed in Nix where store paths are consistent
     # Returns "" if no custom directory is set
-    # Fall back to "" if the option doesn't exist (backwards compatibility)
-    try:
-        clan_dir = flake.select(inventory_relative_directory())
-    except ClanError:
-        # Option doesn't exist in older clan-core versions
-        # Assume no custom directory
-        clan_dir = ""
+    clan_dir = flake.select(inventory_relative_directory())
 
     return base_path / clan_dir / "machines"
 
@@ -216,27 +139,3 @@ def nixpkgs_source() -> Path:
 def select_source() -> Path:
     """Returns the path to the nix-select source."""
     return (runtime_deps_flake() / "nix-select").resolve()
-
-
-def get_clan_directories(flake: "Flake") -> tuple[str, str]:
-    """Get the clan source directory and computed clan directory paths.
-
-    Args:
-        flake: The clan flake to get directories from
-
-    Returns:
-        A tuple of (source_directory, computed_clan_directory) where:
-        - source_directory: Path to the clan source in the nixpkgs store
-        - computed_clan_directory: Computed clan directory path (source + relative directory)
-
-    Raises:
-        ClanError: If the flake evaluation fails or directories cannot be found
-
-    """
-    # Get the source directory from nix store
-    root_directory = flake.select(source_info())
-
-    # Get the relative directory path directly from the inventory
-    relative_directory = flake.select(inventory_relative_directory())
-
-    return (root_directory, relative_directory)

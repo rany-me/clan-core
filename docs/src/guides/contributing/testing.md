@@ -9,7 +9,6 @@ This document covers different methods of automated testing, including creating,
 In order to test the behavior of Clan, different testing frameworks are used depending on the concern:
 
 - NixOS VM tests: for high level integration
-- NixOS container tests: for high level integration
 - Python tests via pytest: for unit tests and integration tests
 - Nix eval tests: for Nix functions, libraries, modules, etc.
 
@@ -19,7 +18,6 @@ The [NixOS VM Testing Framework](https://nixos.org/manual/nixos/stable/index.htm
 
 #### When to use VM tests
 
-- testing that a service defined through a Clan module works as expected after deployment
 - testing Clan CLI subcommands which require accessing a remote machine
 
 #### When not to use VM tests
@@ -43,23 +41,17 @@ rg self.clanLib.test.baseTest
 All NixOS VM tests in Clan are exported as individual flake outputs under `checks.x86_64-linux.{test-attr-name}`.
 If a test fails:
 
-- take the attribute path of the failing check, for example `checks.x86_64-linux.borgbackup`
-- note the last element of that attribute path, in this case `borgbackup`
-- search for the attribute name inside the `/checks` directory via ripgrep
-
-example: locating the vm test named `borgbackup`:
+- take the attribute path of the failing check, for example `checks.x86_64-linux.nixos-test-update`
+- note the last element of that attribute path, in this case `nixos-test-update`
+- search for the attribute name inside the `/checks` directory:
 
 ```console
-$ rg "borgbackup =" ./checks
-./checks/flake-module.nix
-44-            wayland-proxy-virtwl = self.clanLib.test.baseTest ./wayland-proxy-virtwl nixosTestArgs;
+rg "nixos-test-update =" ./checks
 ```
-
--> the location of that test is `/checks/flake-module.nix` line `41`.
 
 #### Adding vm tests
 
-Create a NixOS test module under `/checks/{name}/default.nix` and import it in `/checks/flake-module.nix`.
+Create a flake module under `/checks/{name}/flake-module.nix` and import it in `/checks/flake-module.nix`.
 
 #### Running VM tests
 
@@ -68,59 +60,6 @@ nix build .#checks.x86_64-linux.{test-attr-name}
 ```
 
 (replace `{test-attr-name}` with the name of the test)
-
-#### Testing services with vars
-
-Services that define their own vars (using `clan.core.vars.generators`) require generating test vars before running the tests.
-
-##### Understanding the `clan.directory` setting
-
-The `clan.directory` option is critical for vars generation and loading in tests. This setting determines:
-
-1. **Where vars are generated**: When you run `update-vars`, it creates `vars/` and `sops/` directories inside the path specified by `clan.directory`
-2. **Where vars are loaded from**: During test execution, machines look for their vars and secrets relative to `clan.directory`
-
-##### Generating test vars
-
-For services that define vars, you must first run:
-
-```console
-nix run .#checks.x86_64-linux.{test-attr-name}.update-vars
-```
-
-This generates the necessary var files in the directory specified by `clan.directory`. After running this command, you can run the test normally:
-
-```console
-nix run .#checks.x86_64-linux.{test-attr-name}
-```
-
-##### Example: service-dummy-test
-
-The `service-dummy-test` is a good example of a test that uses vars. To run it:
-
-```console
-# First, generate the test vars
-nix run .#checks.x86_64-linux.service-dummy-test.update-vars
-
-# Then run the test
-nix run .#checks.x86_64-linux.service-dummy-test
-```
-
-##### Common issues
-
-If `update-vars` fails, you may need to ensure that:
-
-- **`clan.directory` is set correctly**: It should point to the directory where you want vars to be generated (typically `clan.directory = ./.;` in your test definition)
-- **Your test defines machines**: Machines must be defined in `clan.inventory.machines` or through the inventory system
-- **Machine definitions are complete**: Each machine should have the necessary service configuration that defines the vars generators
-
-**If vars are not found during test execution:**
-
-- Verify that `clan.directory` points to the same location where you ran `update-vars`
-- Check that the `vars/` and `sops/` directories exist in that location
-- Ensure the generated files match the machines and generators defined in your test
-
-You can reference `/checks/service-dummy-test/` to see a complete working example of a test with vars, including the correct directory structure.
 
 #### Debugging VM tests
 
@@ -146,81 +85,9 @@ Locate the definition (see above) and add print statements, like, for example `p
 To get an interactive shell at a specific line in the VM test script, add a `breakpoint()` call before the line to debug, then run the test outside of the sandbox via:
 `nix run .#checks.x86_64-linux.{test-attr-name}.driver`
 
-### NixOS Container Tests
-
-Those are very similar to NixOS VM tests, as in they run virtualized NixOS machines, but instead of using VMs, they use containers which are much cheaper to launch.
-As of now the container test driver is a downstream development in clan-core.
-Basically everything stated under the NixOS VM tests sections applies here, except some limitations.
-
-#### Using Container Tests vs VM Tests
-
-Container tests are **enabled by default** for all tests using the Clan testing framework.
-They offer significant performance advantages over VM tests:
-
-- **Faster startup**
-- **Lower resource usage**: No full kernel boot or hardware emulation overhead
-
-To control whether a test uses containers or VMs, use the `clan.test.useContainers` option:
-
-```nix
-{
-  clan = {
-    directory = ./.;
-    test.useContainers = true; # Use containers (default)
-    # test.useContainers = false;  # Use VMs instead
-  };
-}
-```
-
-**When to use VM tests instead of container tests:**
-
-- Testing kernel features, modules, or boot processes
-- Testing hardware-specific features
-- When you need full system isolation
-
-#### System Requirements for Container Tests
-
-Container tests require the **`uid-range`** system feature** in the Nix sandbox.
-This feature allows Nix to allocate a range of UIDs for containers to use, enabling `systemd-nspawn` containers to run properly inside the Nix build sandbox.
-
-**Configuration:**
-
-The `uid-range` feature requires the `auto-allocate-uids` and `cgroups` settings to be enabled in your Nix configuration.
-
-To verify or enable it, add to your `/etc/nix/nix.conf` or NixOS configuration:
-
-```nix
-nix.settings.experimental-features = [
-    "auto-allocate-uids"
-    "cgroups"
-];
-
-nix.settings.auto-allocate-uids = true;
-nix.settings.system-features = [ "uid-range" ];
-```
-
-**Technical details:**
-
-- Container tests set `requiredSystemFeatures = [ "uid-range" ];` in their derivation (via the upstream nixpkgs nspawn test driver)
-- Without this feature, containers cannot properly manage user namespaces and will fail to start
-
-#### Limitations
-
-- Cannot run in interactive mode, however while the container test runs, it logs a nsenter command that can be used to log into each of the containers.
-
-#### Where to find examples for NixOS container tests
-
-Existing NixOS container tests in clan-core can be found by using `ripgrep`:
-
-```console
-rg self.clanLib.test.containerTest
-```
-
 ### Python tests via pytest
 
 Since the Clan CLI is written in python, the `pytest` framework is used to define unit tests and integration tests via python
-
-Due to superior efficiency,
 
 #### When to use python tests
 
@@ -230,7 +97,7 @@ Due to superior efficiency,
 
 #### When not to use python tests
 
-- integrations tests that require building or running a NixOS machine (use NixOS VM or container tests instead)
+- integrations tests that require building or running a NixOS machine (use NixOS VM tests instead)
 - testing behavior of a nix function or library (use nix eval tests instead)
 
 #### Finding examples of python tests
@@ -247,7 +114,7 @@ If any python test fails in the CI pipeline, an error message like this can be f
 
 ```text
 ...
-FAILED tests/test_machines_cli.py::test_machine_delete - clan_lib.errors.ClanError: Template 'new-machine' not in 'inputs.clan-core
+FAILED tests/test_machines_cli.py::test_machine_delete - clan_lib.errors.ClanError: Machine 'new-machine' does not exist
 ...
 ```
 
@@ -278,7 +145,7 @@ To run a specific python test outside the Nix sandbox
     - Or using the command `select-shell {package}` in the top-level dev shell of clan-core, (eg. `switch-shell clan-cli`)
 2. Execute the test via pytest using issuing
 
-    `pytest ./path/to/test_file.py:test_function_name -s -n0`
+   `pytest ./path/to/test_file.py:test_function_name -s -n0`
 
 The flags `-sn0` are useful to forwards all stdout/stderr output to the terminal and be able to debug interactively via `breakpoint()`.
 
@@ -330,7 +197,6 @@ Failing nix eval tests look like this:
     > 1 { foo = { bar = { __prio = 1500; }; } 1 { foo = { bar = { __prio = 1501; }; }
     > . ; }                                   . ; }
     >
-    >
     > ✅ test_no_default
     > ✅ test_submodule
     > ✅ test_submoduleWith
@@ -343,9 +209,9 @@ Failing nix eval tests look like this:
 To find where a specific eval check is defined, search for its name:
 
 ```console
-$ rg "evalCheck-eval-lib-values"
-lib/introspection/flake-module.nix
-20:      legacyPackages.evalCheck-eval-lib-values = self.clanLib.test.mkEvalCheck {
+$ rg "evalCheck-eval-lib-build-clan"
+lib/flake-module.nix
+49:      legacyPackages.evalCheck-eval-lib-build-clan = self.clanLib.test.mkEvalCheck {
 ```
 
 #### Adding nix eval tests
@@ -357,7 +223,7 @@ In Clan core, the following pattern is usually followed:
 - that `flake-module.nix` is imported via the `flake.nix` at the root of the project
 - all `evalCheck-*` attrs are automatically collected into `checks.<system>.eval-tests` (see `checks/flake-module.nix`)
 
-For example, see `/lib/introspection/{test.nix,flake-module.nix}`.
+For example, see `/lib/{tests.nix,flake-module.nix}`.
 
 #### Running nix eval tests
 
@@ -394,29 +260,9 @@ Use `nix repl` to evaluate and inspect the test.
 
 Each test consists of an `expr` (expression) and an `expected` field. `nix-unit` simply checks if `expr == expected` and prints the diff if that's not the case.
 
-`nix repl` can be used to inspect an `expr` manually, or any other variables that you choose to expose.
-
-Example:
+`nix repl` can be used to inspect an `expr` manually:
 
 ```console
-$ nix repl
-Nix 2.25.5
-Type :? for help.
-nix-repl> tests = import ./lib/values/test.nix {}
-
-nix-repl> tests
-{
-  test_attrsOf_attrsOf_submodule = { ... };
-  test_attrsOf_submodule = { ... };
-  test_default = { ... };
-  test_no_default = { ... };
-  test_submodule = { ... };
-  test_submoduleWith = { ... };
-  test_submodule_with_merging = { ... };
-}
-
-nix-repl> tests.test_default.expr
-{
-  foo = { ... };
-}
+$ nix repl .
+nix-repl> legacyPackages.x86_64-linux.evalTests-build-clan.test_clan_internals.expr
 ```

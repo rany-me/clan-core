@@ -5,7 +5,7 @@ import pytest
 from clan_cli.tests.helpers import cli
 from clan_cli.vars import list as list_mod
 from clan_lib.errors import ClanError
-from clan_lib.vars._types import GeneratorId, PerExport, PerMachine, Placement, Shared
+from clan_lib.vars._types import GeneratorId, PerMachine, Placement, Shared
 from clan_lib.vars.generator import Generator
 from clan_lib.vars.var import Var
 
@@ -55,12 +55,10 @@ def no_color(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_render_groups_every_placement() -> None:
     shared_id = GeneratorId(name="root-ca", placement=Shared())
     machine_id = GeneratorId(name="wifi", placement=PerMachine(machine="jon"))
-    export_id = GeneratorId(name="network-id", placement=PerExport(exports_key="zt:a"))
     store = FakeStore(
         {
             (shared_id, "cert"): b"CA-CERT",
             (machine_id, "password"): b"secret",
-            (export_id, "id"): b"0123",
         },
     )
     generators = [
@@ -92,20 +90,6 @@ def test_render_groups_every_placement() -> None:
             ],
             store,
         ),
-        make_generator(
-            "network-id",
-            PerExport(exports_key="zt:a"),
-            [
-                Var(
-                    id="network-id/id",
-                    name="id",
-                    machines=[],
-                    secret=False,
-                    deploy=True,
-                ),
-            ],
-            store,
-        ),
     ]
 
     lines = list_mod.render_clan_vars(generators)
@@ -113,9 +97,7 @@ def test_render_groups_every_placement() -> None:
 
     assert "Shared" in out
     assert "Per-Machine" in out
-    assert "Per-Export" in out
     assert "jon" in out
-    assert "zt:a" in out
     # The legend explains the parentheses
     assert "(machines) = where the var will be deployed" in out
     # A per-machine var leaves the machine out, the tree already shows it
@@ -125,7 +107,6 @@ def test_render_groups_every_placement() -> None:
     assert any("○ cert" in line and line.endswith("(jon)") for line in lines)
     # No value is ever printed
     assert "CA-CERT" not in out
-    assert "0123" not in out
 
 
 @pytest.mark.usefixtures("no_color")
@@ -255,12 +236,6 @@ def test_render_aligns_the_columns_across_every_scope() -> None:
             ],
             store,
         ),
-        make_generator(
-            "network-id",
-            PerExport(exports_key="zt:a"),
-            [Var(id="network-id/id", name="id", machines=[], secret=False)],
-            store,
-        ),
     ]
 
     lines = list_mod.render_clan_vars(generators)
@@ -271,8 +246,7 @@ def test_render_aligns_the_columns_across_every_scope() -> None:
         line.index("not generated") for line in lines if "not generated" in line
     }
     assert len(state_columns) == 1
-    # 3 scopes, 3 generators, 3 vars
-    assert len([line for line in lines if "no-deploy" in line]) == 3
+    assert len([line for line in lines if "no-deploy" in line]) == 2
 
 
 @pytest.mark.usefixtures("no_color")

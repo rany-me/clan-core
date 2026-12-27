@@ -11,7 +11,7 @@
     }:
     let
       lib = nixpkgs.lib;
-      # Usage see: https://clan.lol/docs
+      # Usage see: https://github.com/rany-me/clan-core/tree/main/docs/src
       clan = clan-core.lib.clan {
         imports =
           lib.optionals (lib.pathExists ./clan.json) [

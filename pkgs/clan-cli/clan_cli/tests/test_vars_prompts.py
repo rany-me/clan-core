@@ -7,21 +7,18 @@ import pexpect  # type: ignore[import-untyped]
 import pytest
 from clan_cli.tests.fixtures_flakes import ClanFlake, create_test_machine_config
 from clan_cli.tests.helpers import cli
-from clan_cli.vars.public_modules import in_repo
-from clan_cli.vars.secret_modules import sops
-from clan_lib.errors import ClanError
 from clan_lib.flake import Flake
 from clan_lib.machines.machines import Machine
 from clan_lib.vars._types import GeneratorId, PerMachine
 from clan_lib.vars.generate import (
-    GeneratorPromptIdentifier,
-    get_generator_prompt_previous_values,
     get_generators,
     run_generators,
 )
 from clan_lib.vars.generator import (
     Generator,
 )
+from clan_lib.vars.public_modules import in_repo
+from clan_lib.vars.secret_modules import sops
 
 
 @pytest.mark.broken_on_darwin
@@ -458,72 +455,6 @@ def test_api_set_prompts(
     assert generators[0].name == "my_generator"
     assert generators[0].prompts[0].name == "prompt1"
     assert generators[0].get_previous_value(generators[0].prompts[0]) == "input2"
-
-
-@pytest.mark.broken_on_darwin
-@pytest.mark.with_core
-def test_get_generator_prompt_previous_values(
-    monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: ClanFlake,
-) -> None:
-    """Test the get_generator_prompt_previous_values API endpoint."""
-    flake_ = flake_with_sops
-
-    config = flake_.machines["my_machine"] = create_test_machine_config()
-    my_generator = config["clan"]["core"]["vars"]["generators"]["my_generator"]
-    my_generator["prompts"]["prompt1"]["persist"] = True
-    my_generator["script"] = 'cat "$prompts"/prompt1 > "$out"/my_value'
-    flake_.refresh()
-    monkeypatch.chdir(flake_.path)
-
-    # First run to store a value
-    run_generators(
-        machines=[Machine(name="my_machine", flake=Flake(str(flake_.path)))],
-        generators=["my_generator"],
-        prompt_values={
-            "my_generator": {
-                "prompt1": "test_value",
-            },
-        },
-    )
-
-    machine = Machine(name="my_machine", flake=Flake(str(flake_.path)))
-
-    # Test fetching existing value
-    results = get_generator_prompt_previous_values(
-        machine=machine,
-        prompt_identifiers=[
-            GeneratorPromptIdentifier(
-                generator_name="my_generator", prompt_name="prompt1"
-            ),
-        ],
-    )
-    assert len(results) == 1
-    assert results[0].generator_name == "my_generator"
-    assert results[0].prompt_name == "prompt1"
-    assert results[0].value == "test_value"
-
-    # Test error on non-existent generator
-    with pytest.raises(ClanError, match="Generator 'nonexistent' not found"):
-        get_generator_prompt_previous_values(
-            machine=machine,
-            prompt_identifiers=[
-                GeneratorPromptIdentifier(
-                    generator_name="nonexistent", prompt_name="prompt1"
-                ),
-            ],
-        )
-
-    # Test error on non-existent prompt
-    with pytest.raises(ClanError, match="Prompt 'nonexistent' not found"):
-        get_generator_prompt_previous_values(
-            machine=machine,
-            prompt_identifiers=[
-                GeneratorPromptIdentifier(
-                    generator_name="my_generator", prompt_name="nonexistent"
-                ),
-            ],
-        )
 
 
 @pytest.mark.broken_on_darwin

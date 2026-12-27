@@ -9,14 +9,16 @@ However, there are important considerations when using `nixos-rebuild` directly 
 
 ### Important Considerations
 
-:::admonition[Vars Must Be Uploaded First]{type=warning}
-If your configuration uses Clan vars, failing to run `clan vars upload` before `nixos-rebuild` will result in missing secrets and potentially broken services.
-:::
+> [!WARNING]
+> **Vars Must Be Uploaded First**
+>
+> If your configuration uses Clan vars, failing to run `clan vars upload` before `nixos-rebuild` will result in missing secrets and potentially broken services.
 
-:::admonition[Build Host Configuration]{type=info}
-Clan automatically handles build host configuration based on your machine settings.
-When using `nixos-rebuild` manually, you need to specify `--build-host` and `--target-host` options yourself.
-:::
+> [!NOTE]
+> **Build Host Configuration**
+>
+> Clan automatically handles build host configuration based on your machine settings.
+> When using `nixos-rebuild` manually, you need to specify `--build-host` and `--target-host` options yourself.
 
 ### How Clan Uses nixos-rebuild
 
@@ -39,13 +41,12 @@ inhibitors when you know the live switch is safe.
 
 If your Clan configuration uses **variables (vars)** - generated secrets, keys, or configuration values - you **must** run `clan vars upload` before using `nixos-rebuild` directly.
 
-#### Systems that use vars include:
+#### Systems that use vars include
 
-- Any `clanServices` with generated secrets (zerotier, borgbackup, etc.)
 - Custom generators that create passwords or keys
 - Services that need shared configuration values
 
-#### Systems that don't need vars:
+#### Systems that don't need vars
 
 - Basic NixOS configurations without clan-specific services
 - Static configurations with hardcoded values
@@ -70,5 +71,5 @@ nixos-rebuild switch --flake .#my-machine --target-host root@target-ip --build-h
 
 ### Related Documentation
 
-- [Getting-started](/docs/getting-started/quick-start)
-- [Vars](/docs/guides/vars/intro-to-vars)
+- [Getting-started](../getting-started/quick-start.md)
+- [Vars](vars/intro-to-vars.md)

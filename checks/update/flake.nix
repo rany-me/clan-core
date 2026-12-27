@@ -13,8 +13,6 @@
       ...
     }:
     let
-
-      # Usage see: https://clan.lol/docs
       clan = clan-core.lib.clan {
         inherit self;
 
@@ -136,13 +134,7 @@
             };
           };
 
-        inventory =
-          { ... }:
-          {
-            meta.name = "foo";
-            meta.domain = "foo";
-            machines.machine = { };
-          };
+        meta.name = "foo";
       };
     in
     {

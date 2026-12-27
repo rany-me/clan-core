@@ -165,16 +165,6 @@ class ClanError(Exception):
         super().__init__(exception_msg)
 
 
-class ClanHttpError(ClanError):
-    status_code: int
-    msg: str
-
-    def __init__(self, status_code: int, msg: str) -> None:
-        self.status_code = status_code
-        self.msg = msg
-        super().__init__(msg)
-
-
 class ClanCmdError(ClanError):
     cmd: CmdOut
 

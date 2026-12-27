@@ -1,25 +1,18 @@
-import importlib
 import logging
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any
 
-from clan_lib.api import API
-from clan_lib.docs import guides_url
-from clan_lib.flake import ClanSelectError, Flake
-from clan_lib.nix import current_system
-from clan_lib.nix_models.typing import MachineOutput
-from clan_lib.nix_selectors import (
-    get_machine_prefix,
-    machine_networking_build_host,
-    machine_networking_target_host,
-    machine_vars_settings_public_module,
-    machine_vars_settings_secret_module,
-)
+from clan_lib.errors import ClanError
+from clan_lib.flake import Flake
+from clan_lib.machines.inventory import Deploy, get_machine
 from clan_lib.ssh.localhost import LocalHost
 from clan_lib.ssh.remote import Remote
-from clan_lib.vars._types import StoreBase
+
+if TYPE_CHECKING:
+    from clan_lib.vars.public_modules.in_repo import VarsStore
+    from clan_lib.vars.secret_modules.sops import SecretStore
 
 log = logging.getLogger(__name__)
 
@@ -29,20 +22,9 @@ class Machine:
     name: str
     flake: Flake
 
-    @classmethod
-    def from_inventory(
-        cls,
-        name: str,
-        flake: Flake,
-        _inventory_machine: MachineOutput,
-    ) -> "Machine":
-        return cls(name=name, flake=flake)
-
-    def get_inv_machine(self) -> MachineOutput:
-        # Import on demand to avoid circular imports
-        from clan_lib.machines.actions import get_machine  # noqa: PLC0415
-
-        return get_machine(self.flake, self.name).data
+    @property
+    def deploy(self) -> Deploy:
+        return get_machine(self.flake, self.name)["deploy"]
 
     def get_id(self) -> str:
         return f"{self.flake}#{self.name}"
@@ -73,139 +55,53 @@ class Machine:
         log.error(msg, *args, **kwargs)
 
     @property
-    # `class` is a keyword, `_class` triggers `SLF001` so we use a sunder name
-    def _class_(self) -> str:
-        try:
-            return self.flake.select(
-                f'clanInternals.inventoryClass.inventory.machines."{self.name}".machineClass',
-            )
-        except ClanSelectError:
-            return "nixos"
-
-    @property
     def system(self) -> str:
         return self.flake.select(
-            f'{self._class_}Configurations."{self.name}".pkgs.stdenv.hostPlatform.system',
+            f'nixosConfigurations."{self.name}".pkgs.stdenv.hostPlatform.system',
         )
+
+    # The stores import this module
 
     @cached_property
-    def secret_vars_store(self) -> StoreBase:
-        from clan_lib.vars.secret_modules import password_store  # noqa: PLC0415
+    def secret_vars_store(self) -> "SecretStore":
+        from clan_lib.vars.secret_modules.sops import SecretStore  # noqa: PLC0415
 
-        secret_module = self.flake.select(
-            machine_vars_settings_secret_module(current_system(), self.name)
-        )
-        module = importlib.import_module(secret_module)
-        store = module.SecretStore(flake=self.flake)
-        if isinstance(store, password_store.SecretStore):
-            store.init_pass_command(machine=self.name)
-        return store
+        return SecretStore(flake=self.flake)
 
     @cached_property
-    def public_vars_store(self) -> StoreBase:
-        public_module = self.flake.select(
-            machine_vars_settings_public_module(current_system(), self.name)
-        )
-        module = importlib.import_module(public_module)
-        return module.VarsStore(flake=self.flake)
+    def public_vars_store(self) -> "VarsStore":
+        from clan_lib.vars.public_modules.in_repo import VarsStore  # noqa: PLC0415
+
+        return VarsStore(flake=self.flake)
 
     @property
     def flake_dir(self) -> Path:
         return self.flake.path
 
-    def target_host(self) -> Remote:
-        from clan_lib.network.network import get_best_remote  # noqa: PLC0415
+    def remote(self, address: str) -> Remote:
+        """A host used to deploy this machine, with its forwarding setting"""
+        return Remote.from_ssh_uri(machine_name=self.name, address=address).override(
+            forward_agent=self.deploy.get("forwardAgent", False)
+        )
 
-        with get_best_remote(self) as remote:
-            return remote
+    def target_host(self) -> Remote:
+        """The host to deploy to."""
+        host = self.deploy.get("targetHost")
+        if not host:
+            msg = (
+                f"No target host for machine '{self.name}'. Set "
+                f"'inventory.machines.{self.name}.deploy.targetHost' or pass --target-host "
+                "to commands that support it."
+            )
+            raise ClanError(msg)
+        return self.remote(host)
 
     def build_host(self) -> Remote | LocalHost | None:
         """The host where the machine is built and deployed from.
-        Can be the same as the target host.
+
+        None if it is built on the target host.
         """
-        remote = get_machine_host(self.name, self.flake, field="buildHost")
-
-        if remote:
-            # If the build host is localhost, return LocalHost() for consistency
-            # with CLI argument handling
-            if remote.data.address == "localhost":
-                return LocalHost()
-            return remote.data
-
-        return None
-
-    def select(
-        self,
-        attr: str,
-    ) -> Any:
-        """Select a nix attribute of the machine
-        @attr: the attribute to get
-        """
-        system = current_system()
-        prefix = get_machine_prefix()
-        return self.flake.select(f'{prefix}."{system}"."{self.name}".{attr}')
-
-    def get_forward_agent(self) -> bool:
-        """Resolve forwardAgent configuration with priority:
-        1. Per-machine inventory setting (if explicitly set)
-        2. Global config from clan.core.networking.forwardAgent
-        3. Default to False (security default)
-        """
-        inv_machine = self.get_inv_machine()
-        forward_agent_val = inv_machine.get("deploy", {}).get("forwardAgent")
-
-        if forward_agent_val is not None:
-            return bool(forward_agent_val)
-
-        try:
-            return bool(self.select("config.clan.core.networking.forwardAgent"))
-        except ClanSelectError:
-            # backwards compatibility before we had config.clan.core.networking.forwardAgent:
-            # if the config is missing, default to False
-            return False
-
-
-@dataclass(frozen=True)
-class RemoteSource:
-    data: Remote
-    source: Literal["inventory", "machine"]
-
-
-@API.register
-def get_machine_host(
-    name: str,
-    flake: Flake,
-    field: Literal["targetHost", "buildHost"],
-) -> RemoteSource | None:
-    """Get the build or target host for a machine."""
-    machine = Machine(name=name, flake=flake)
-    inv_machine = machine.get_inv_machine()
-
-    source: Literal["inventory", "machine"] = "inventory"
-    host_str = inv_machine.get("deploy", {}).get(field)
-
-    if host_str is None:
-        machine.debug(
-            f"`inventory.machines.{machine.name}.deploy.{field}` is not set — falling back to `clan.core.networking.{field}`. See: {guides_url('guides/networking/networking')}",
-        )
-
-        selector = (
-            machine_networking_target_host
-            if field == "targetHost"
-            else machine_networking_build_host
-        )
-        host_str = machine.flake.select(selector(current_system(), machine.name))
-        source = "machine"
-
-    if not host_str:
-        return None
-
-    forward_agent = machine.get_forward_agent()
-
-    remote = Remote.from_ssh_uri(machine_name=machine.name, address=host_str)
-    remote = remote.override(forward_agent=forward_agent)
-
-    return RemoteSource(
-        data=remote,
-        source=source,
-    )
+        host = self.deploy.get("buildHost")
+        if not host:
+            return None
+        return LocalHost() if host == "localhost" else self.remote(host)

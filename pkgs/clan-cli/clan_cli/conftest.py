@@ -2,7 +2,6 @@ pytest_plugins = [
     "clan_cli.tests.temporary_dir",
     "clan_cli.tests.root",
     "clan_cli.tests.age_keys",
-    "clan_cli.tests.gpg_keys",
     "clan_cli.tests.git_repo",
     "clan_cli.tests.sshd",
     "clan_cli.tests.command",

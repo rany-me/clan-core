@@ -213,15 +213,15 @@ def test_conditional_all_selector(flake: ClanFlake) -> None:
     assert isinstance(flake1._cache, FlakeCache)
     assert isinstance(flake2._cache, FlakeCache)
 
-    assert flake1.get_input_names() == ["clan-core", "nixpkgs"]
     log.info("First select")
-    res1 = flake1.select("inputs.*.{?clan,?missing}.templates.*.*.description")
+    res1 = flake1.select("inputs.*.{?narHash,?missing}")
 
     log.info("Second (cached) select")
-    res2 = flake1.select("inputs.*.{?clan,?missing}.templates.*.*.description")
+    res2 = flake1.select("inputs.*.{?narHash,?missing}")
 
     assert res1 == res2
-    assert res1["clan-core"].get("clan") is not None
+    assert "narHash" in res1["clan-core"]
+    assert "missing" not in res1["clan-core"]
 
     flake2.invalidate_cache()
 

@@ -1,14 +1,11 @@
 """Base Host interface for both local and remote command execution."""
 
-import logging
 from abc import abstractmethod
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Protocol
 
 from clan_lib.cmd import CmdOut, RunOpts
-
-cmdlog = logging.getLogger(__name__)
 
 
 class Host(Protocol):

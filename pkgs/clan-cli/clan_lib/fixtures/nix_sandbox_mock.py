@@ -33,7 +33,6 @@ MOCK_PACKAGES: dict[str, tuple[str, str | None, bool]] = {
     "jq": ("jq", None, True),  # jq has separate bin output
     "openssh": ("openssh", "ssh", False),
     "netcat": ("netcat", None, False),
-    "dumbpipe": ("dumbpipe", None, False),
 }
 
 

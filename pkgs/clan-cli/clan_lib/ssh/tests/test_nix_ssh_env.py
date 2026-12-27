@@ -23,7 +23,7 @@ def test_nix_ssh_env_proxy_command_with_spaces() -> None:
     remote = Remote(
         address="myhost",
         user="root",
-        ssh_options={"ProxyCommand": "/nix/store/xxx/bin/dumbpipe connect abc123"},
+        ssh_options={"ProxyCommand": "ssh -W %h:%p jumphost"},
         host_key_check="accept-new",
     )
     env = remote.nix_ssh_env(control_master=False)
@@ -31,27 +31,7 @@ def test_nix_ssh_env_proxy_command_with_spaces() -> None:
 
     # The -o and its value must be separate tokens after splitting
     idx = opts.index("-o")
-    assert opts[idx + 1] == "ProxyCommand=/nix/store/xxx/bin/dumbpipe connect abc123"
-
-
-def test_nix_ssh_env_socks_proxy() -> None:
-    """SOCKS proxy ProxyCommand must appear as a properly quoted option."""
-    remote = Remote(
-        address="test.onion",
-        user="root",
-        socks_port=9050,
-    )
-    env = remote.nix_ssh_env(control_master=False)
-    opts = _parse_nix_sshopts(env)
-
-    assert "-o" in opts
-    proxy_opts = [
-        opts[i + 1]
-        for i, o in enumerate(opts)
-        if o == "-o" and "ProxyCommand" in opts[i + 1]
-    ]
-    assert len(proxy_opts) == 1
-    assert proxy_opts[0] == "ProxyCommand=nc -x localhost:9050 -X 5 %h %p"
+    assert opts[idx + 1] == "ProxyCommand=ssh -W %h:%p jumphost"
 
 
 def test_nix_ssh_env_control_master() -> None:

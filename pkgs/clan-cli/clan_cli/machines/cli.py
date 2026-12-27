@@ -6,7 +6,6 @@ from clan_lib.docs import guides_url
 from clan_cli.help import HelpFormatter
 
 from .build import register_build_parser
-from .create import register_create_parser
 from .delete import register_delete_parser
 from .generations import register_generations_parser
 from .hardware import register_init_hardware_config, register_update_hardware_config
@@ -23,7 +22,7 @@ def register_parser(parser: argparse.ArgumentParser) -> None:
         help="the command to run",
         required=True,
         # Explicit subcommands (ignore b, u shortcuts)
-        metavar="{build,update,create,delete,list,init-hardware-config,update-hardware-config,install,generations}",
+        metavar="{build,update,delete,list,init-hardware-config,update-hardware-config,install,generations}",
     )
 
     build_parser = subparser.add_parser(
@@ -41,16 +40,6 @@ Examples:
 
   $ clan machines build machine1 machine2
   Will build only the specified machines.
-
-  $ clan machines build --tags [TAGS..]
-  Will build all machines that have the specified tags associated through the inventory.
-  If multiple tags are specified machines are matched against both tags.
-
-  $ clan machines build machine1 machine2 --format iso
-  Will build ISO images for machine1 and machine2.
-
-  $ clan machines build --tags production
-  Will build all production machines.
         """
         ),
         formatter_class=HelpFormatter,
@@ -69,27 +58,12 @@ Examples:
 
   $ clan machines update [MACHINES]
   Will update the specified machines [MACHINES], if [MACHINES] is omitted, the command
-  will attempt to update every configured machine.
-  To exclude machines being updated `clan.core.deployment.requireExplicitUpdate = true;`
-  can be set in the machine config.
-
-  $ clan machines update --tags [TAGS..]
-  Will update all machines that have the specified tags associated through the inventory.
-  If multiple tags are specified machines are matched against both tags.
-
-  $ clan machines update --tags vm
-  Will update all machines that are associated with the "vm" tag through the inventory.
-
-  $ clan machines update machine1 machine2 --tags production
-  Will update only machine1 and machine2 if they both have the "production" tag.
+  will update every machine that has a target host.
         """
         ),
         formatter_class=HelpFormatter,
     )
     register_update_parser(update_parser)
-
-    create_parser = subparser.add_parser("create", help="Create a machine")
-    register_create_parser(create_parser)
 
     delete_parser = subparser.add_parser("delete", help="Delete a machine")
     register_delete_parser(delete_parser)
@@ -104,14 +78,7 @@ This subcommand lists all machines managed by this clan.
 Examples:
 
   $ clan machines list
-  Lists all the machines and their descriptions.
-
-  $ clan machines list --tags [TAGS..]
-  Lists all the machines that have the specified tags associated through the inventory.
-  If multiple tags are specified machines are matched against both tags.
-
-  $ clan machines list --tags vm
-  Lists all machines that are associated with the "vm" tag through the inventory.
+  Lists the names of all machines.
         """
         ),
         formatter_class=HelpFormatter,
@@ -181,16 +148,11 @@ Examples:
   $ clan machines install [MACHINE] --target-host [TARGET_HOST]
   Will install the specified machine [MACHINE] to the specified [TARGET_HOST].
   If the `--target-host` flag is omitted will try to find host information by
-  checking the deployment configuration inside the specified machine.
-
-  $ clan machines install [MACHINE] --json [JSON]
-  Will install the specified machine [MACHINE] to the host exposed by
-  the deployment information of the [JSON] deployment string.
+  checking `inventory.machines.[MACHINE].deploy.targetHost`.
 
 Further references:
 
-- {guides_url("getting-started/getting-started-physical")}
-- {guides_url("getting-started/getting-started-virtualbox")}
+- {guides_url("getting-started/quick-start")}
         """
         ),
         formatter_class=HelpFormatter,
@@ -206,7 +168,7 @@ Further references:
   List NixOS generations of the machine.
   The generations are the different versions of the machine that are installed on the target host.
   Examples:
-  $ clan generations [MACHINE]
+  $ clan machines generations [MACHINE]
             """
         ),
         formatter_class=HelpFormatter,

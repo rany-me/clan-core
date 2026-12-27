@@ -1,127 +1,29 @@
-import importlib
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from clan_lib.api import API
-from clan_lib.api.directory import get_clan_dir
 from clan_lib.errors import ClanError
-from clan_lib.flake.flake import Flake
 from clan_lib.machines.machines import Machine
-from clan_lib.nix import current_system
 from clan_lib.nix_selectors import (
     secrets_age_plugins,
-    vars_sops_default_groups,
 )
-from clan_lib.persist.inventory_store import InventoryStore
-from clan_lib.persist.migrations import run_inventory_migrations
 from clan_lib.vars import graph
-from clan_lib.vars._types import GeneratorId, PerExport
 from clan_lib.vars.generator import (
-    ExportsFinalScript,
     Generator,
     get_machine_generators,
     get_machine_selectors,
 )
-from clan_lib.vars.migrations import run_migrations
 from clan_lib.vars.prompt import ask
-from clan_lib.vars.var import Var
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from clan_lib.vars._types import GeneratorId
+
 
 log = logging.getLogger(__name__)
 
-debug_condition = False
 
-
-@dataclass
-class GeneratorPromptIdentifier:
-    generator_name: str
-    prompt_name: str
-
-
-@dataclass
-class GeneratorPromptValue:
-    generator_name: str
-    prompt_name: str
-    value: str | None
-
-
-@API.register
-def get_generator_prompt_previous_values(
-    machine: Machine,
-    prompt_identifiers: list[GeneratorPromptIdentifier],
-) -> list[GeneratorPromptValue]:
-    """Get previous values for specific prompts.
-
-    Args:
-        machine: The machine to get previous values for
-        prompt_identifiers: List of (generator_name, prompt_name) to fetch
-
-    Returns:
-        Previous values for the requested prompts.
-
-    """
-    generators = get_machine_generators([machine.name], machine.flake)
-    results = []
-
-    for identifier in prompt_identifiers:
-        gen = next((g for g in generators if g.name == identifier.generator_name), None)
-        if gen is None:
-            msg = f"Generator '{identifier.generator_name}' not found for machine '{machine.name}'"
-            raise ClanError(msg)
-
-        prompt = next(
-            (p for p in gen.prompts if p.name == identifier.prompt_name), None
-        )
-        if prompt is None:
-            msg = f"Prompt '{identifier.prompt_name}' not found in generator '{identifier.generator_name}'"
-            raise ClanError(msg)
-
-        if not prompt.persist:
-            # Non-persisted prompts have no previous value
-            results.append(
-                GeneratorPromptValue(
-                    generator_name=identifier.generator_name,
-                    prompt_name=identifier.prompt_name,
-                    value=None,
-                )
-            )
-            continue
-
-        prev_value = gen.get_previous_value(prompt)
-        results.append(
-            GeneratorPromptValue(
-                generator_name=identifier.generator_name,
-                prompt_name=identifier.prompt_name,
-                value=prev_value,
-            )
-        )
-
-    return results
-
-
-def get_generators_precache_selectors(machine_names: list[str]) -> list[str]:
-    """Get all selectors needed for get_generators and run_generators.
-
-    This function returns all selectors that should be precached before calling
-    get_generators or run_generators. It includes inventory selectors, generator
-    metadata, and execution-time selectors (finalScript, sops config).
-
-    Args:
-        machine_names: The names of machines to get selectors for.
-
-    Returns:
-        List of selectors to precache.
-
-    """
-    return InventoryStore.default_selectors() + get_machine_selectors(machine_names)
-
-
-@API.register
 def get_generators(
     machines: list[Machine],
     full_closure: bool,
@@ -143,7 +45,7 @@ def get_generators(
         raise ClanError(msg)
     flake = machines[0].flake
     all_machines = flake.list_machines().keys()
-    flake.precache(get_generators_precache_selectors(list(all_machines)))
+    flake.precache(get_machine_selectors(all_machines))
     requested_machines = [machine.name for machine in machines]
 
     # Cache decrypted secrets to avoid repeated decryption for shared generators
@@ -261,7 +163,6 @@ def _default_prompt_func(auto_accept_prompts: bool) -> PromptFunc:
     return prompt_func
 
 
-@API.register
 def run_generators(
     machines: list[Machine],
     generators: list[str] | None = None,
@@ -297,12 +198,6 @@ def run_generators(
         msg = "At least one machine must be provided"
         raise ClanError(msg)
 
-    # Run pre-evaluation migrations
-    flake = machines[0].flake
-    clan_dir = get_clan_dir(flake)
-    run_migrations(clan_dir)
-    run_inventory_migrations(clan_dir)
-
     all_generators = get_generators(machines, full_closure=True)
 
     generators_to_run = get_generators(
@@ -332,16 +227,12 @@ def run_generators(
     flake = machines[0].flake
 
     # preheat the select cache, to reduce repeated calls during execution
-    selectors = [secrets_age_plugins()]
-    for generator in generators_to_run:
-        if generator._final_script_source is not None:  # noqa: SLF001
-            selectors.append(
-                generator._final_script_source.precache_selector(generator.name)  # noqa: SLF001
-            )
-        selectors.append(
-            vars_sops_default_groups(current_system(), [generator.machines[0]])
-        )
-    flake.precache(selectors)
+    flake.precache(
+        [
+            secrets_age_plugins(),
+            *(generator.final_script_selector() for generator in generators_to_run),
+        ]
+    )
 
     # execute generators
     for generator in generators_to_run:
@@ -352,7 +243,6 @@ def run_generators(
         generator.execute(
             prompt_values=prompt_values.get(generator.name, {}),
             no_sandbox=no_sandbox,
-            closure=[],
         )
 
     # Re-encrypt shared secrets if recipients changed (e.g. machine added)
@@ -375,84 +265,3 @@ def run_generators(
                 )
 
     flake.invalidate_cache()
-
-
-def get_flake_generators(
-    flake: Flake,
-) -> dict[GeneratorId, Generator]:
-    system = current_system()
-    raw_generators = flake.select(
-        f"clanInternals.systems.{system}.exports.*.generators.*.{{share,dependencies,prompts,validationHash}}"
-    )
-    raw_files = flake.select(
-        f"clanInternals.systems.{system}.exports.*.generators.*.files.*.{{secret,deploy,owner,group,mode,neededFor}}"
-    )
-
-    secret_module = flake.select("clanInternals.vars.settings.secretModule")
-    module = importlib.import_module(secret_module)
-    secret_store = module.SecretStore(flake=flake)
-
-    public_module = flake.select("clanInternals.vars.settings.publicModule")
-    module = importlib.import_module(public_module)
-    public_store = module.VarsStore(flake=flake)
-
-    generators: dict[GeneratorId, Generator] = {
-        (key := GeneratorId(gen_name, PerExport(scope))): Generator(
-            key=key,
-            dependency_map={
-                loc: GeneratorId(
-                    name=gen_ref["generator"],
-                    placement=PerExport(exports_key=gen_ref["exportKey"]),
-                )
-                for loc, gen_ref in gen["dependencies"].items()
-            },
-            files=[
-                Var(
-                    id=f"{gen_name}/{fname}",
-                    name=fname,
-                    machines=file["deploy"],
-                    secret=file["secret"],
-                    deploy=bool(file["deploy"]),
-                    owner=file["owner"],
-                    group=file["group"],
-                    mode=(
-                        file["mode"]
-                        if isinstance(file["mode"], int)
-                        else int(file["mode"], 8)
-                    ),
-                    needed_for=file["neededFor"],
-                    _store=secret_store,
-                )
-                for fname, file in raw_files[scope][gen_name].items()
-            ],
-            _secret_store=secret_store,
-            _public_store=public_store,
-            _flake=flake,
-            _final_script_source=ExportsFinalScript(scope=scope),
-            prompts=[],
-            validation_hash="abc",
-        )
-        for scope, scope_generators in raw_generators.items()
-        for gen_name, gen in scope_generators.items()
-    }
-    return generators
-
-
-def run_flake_generators(
-    flake: Flake,
-    # generators: list[str] | None = None,
-    full_closure: bool = False,
-    # prompt_values: dict[str, dict[str, str]] | PromptFunc | None = None,
-    # no_sandbox: bool = False,
-    # auto_accept_prompts: bool = False,
-) -> None:
-    generators = get_flake_generators(flake)
-    closure_func = (
-        graph.requested_closure if full_closure else graph.all_missing_closure
-    )
-    ordered_closure = closure_func(
-        list(generators),
-        generators,
-    )
-    for g in ordered_closure:
-        g.execute(closure=list(generators.values()))

@@ -7,7 +7,7 @@ from clan_cli.completions import add_dynamic_completer, complete_machines
 from clan_lib.colors import AnsiColor, color
 from clan_lib.flake import require_flake
 from clan_lib.machines.machines import Machine
-from clan_lib.vars._types import PerExport, PerMachine, Shared
+from clan_lib.vars._types import PerMachine, Shared
 from clan_lib.vars.generator import Generator
 from clan_lib.vars.list import get_clan_generators, get_machine_vars
 from clan_lib.vars.var import Var
@@ -137,14 +137,15 @@ def render_generators(
     return rows
 
 
-def render_scope(scope: dict[str, list[Generator]], own_machine: bool) -> list[Row]:
-    """Render one scope: every machine or export key with its generators."""
+def render_machines(machines: dict[str, list[Generator]]) -> list[Row]:
+    """Render every machine with its generators."""
     rows: list[Row] = []
-    entries = sorted(scope.items())
+    entries = sorted(machines.items())
     for i, (entry, generators) in enumerate(entries):
         branch, child_prefix = tree_branch(i == len(entries) - 1)
         rows.append(f"{branch}{colored(entry, AnsiColor.GREEN)}")
-        rows.extend(render_generators(generators, child_prefix, own_machine))
+        # A per-machine var can only be deployed to the machine it sits under
+        rows.extend(render_generators(generators, child_prefix, own_machine=True))
     return rows
 
 
@@ -152,7 +153,6 @@ def render_clan_vars(generators: list[Generator]) -> list[str]:
     """Render all vars of a clan as a tree, grouped by placement."""
     shared: list[Generator] = []
     per_machine: dict[str, list[Generator]] = {}
-    per_export: dict[str, list[Generator]] = {}
 
     for generator in generators:
         placement = generator.key.placement
@@ -160,14 +160,10 @@ def render_clan_vars(generators: list[Generator]) -> list[str]:
             shared.append(generator)
         elif isinstance(placement, PerMachine):
             per_machine.setdefault(placement.machine, []).append(generator)
-        elif isinstance(placement, PerExport):
-            per_export.setdefault(placement.exports_key, []).append(generator)
 
     blocks = [
         ("Shared", render_generators(shared, "", own_machine=False)),
-        # A per-machine var can only be deployed to the machine it sits under
-        ("Per-Machine", render_scope(per_machine, own_machine=True)),
-        ("Per-Export", render_scope(per_export, own_machine=False)),
+        ("Per-Machine", render_machines(per_machine)),
     ]
     blocks = [(title, body) for title, body in blocks if body]
     if not blocks:

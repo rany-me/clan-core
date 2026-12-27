@@ -2,9 +2,10 @@
 
 When you deploy through a separate `buildHost`, Clan opens a second SSH connection from the build host to the target host to activate the new configuration. This guide walks through the recommended way to authenticate that hop: install a dedicated SSH key on the build host. It also covers the shortcut (forwarding your local agent) and why you probably shouldn't use it.
 
-:::admonition[Do I need this?]{type=note}
-Only if you set `deploy.buildHost` to something other than `deploy.targetHost`. If they're the same, or `buildHost` is unset, you can skip this guide. If you're new to `buildHost` itself, start with the [Build Host](/docs/guides/build-host) guide and come back here when it points you to this page.
-:::
+> [!NOTE]
+> **Do I need this?**
+>
+> Only if you set `deploy.buildHost` to something other than `deploy.targetHost`. If they're the same, or `buildHost` is unset, you can skip this guide. If you're new to `buildHost` itself, start with the [Build Host](build-host.md) guide and come back here when it points you to this page.
 
 ## Background
 
@@ -15,21 +16,23 @@ Setting `deploy.buildHost` tells Clan to run `nixos-rebuild` on that host and th
 
 Option 1 is the recommended path and the rest of this guide walks through it. Option 2 is covered further down as an alternative.
 
-:::admonition[Private Flake Inputs]{type=tip}
-Private Git flake inputs do not require agent forwarding. Clan evaluates your flake on your workstation, so private inputs are fetched locally with your own SSH key and never need to reach the build or target host. See [Private Flake Inputs](/docs/guides/private-inputs) for the full setup.
-:::
+> [!TIP]
+> **Private Flake Inputs**
+>
+> Private Git flake inputs do not require agent forwarding. Clan evaluates your flake on your workstation, so private inputs are fetched locally with your own SSH key and never need to reach the build or target host. See [Private Flake Inputs](private-inputs.md) for the full setup.
 
 ## Security Considerations
 
-:::admonition[Warning]{type=danger}
-Forwarding your SSH agent places your private keys within reach of anyone with root on the build host for the lifetime of the connection. Root on the build host can then authenticate as you to every system listed in your `authorized_keys`. Treat a forwarded agent as a credential you have handed out, not one you still control.
-:::
+> [!CAUTION]
+> Forwarding your SSH agent places your private keys within reach of anyone with root on the build host for the lifetime of the connection. Root on the build host can then authenticate as you to every system listed in your `authorized_keys`. Treat a forwarded agent as a credential you have handed out, not one you still control.
 
 ## 1. Declare a Build-Host Key Generator
 
 Open the configuration for your build host and add a `clan vars` generator for an ed25519 key pair. The private half is encrypted at rest and never touches your workstation.
 
-```text {.nix title="machines/<build-host>/configuration.nix"}
+`machines/<build-host>/configuration.nix`:
+
+```nix
 { config, ... }:
 {
   clan.core.vars.generators.build-host-key = {
@@ -64,7 +67,9 @@ This runs the generator you just declared and stores the encrypted private key u
 
 Instead of copying the public key by hand, read it directly from the build host's generator output. Clan stores public values at a predictable path under the clan directory, so the target host can pull them in at evaluation time.
 
-```text {.nix title="machines/<target-host>/configuration.nix"}
+`machines/<target-host>/configuration.nix`:
+
+```nix
 { config, ... }:
 let
   buildHostKey = builtins.readFile (
@@ -81,9 +86,10 @@ in
 
 Replace `<build-host>` with the name of the machine that runs the build. If Clan deploys as a non-root user on the target, add the key under that user instead.
 
-:::admonition[Evaluation Order]{type=note}
-The public key file must exist on disk before the target host is evaluated. Run `clan vars generate <build-host>` (step 2) before you deploy the target.
-:::
+> [!NOTE]
+> **Evaluation Order**
+>
+> The public key file must exist on disk before the target host is evaluated. Run `clan vars generate <build-host>` (step 2) before you deploy the target.
 
 ## 4. Deploy
 
@@ -105,29 +111,17 @@ The build host now authenticates to the target on its own. No agent forwarding r
 
 ## Alternative: Enable Agent Forwarding
 
-If you'd rather forward your local agent than manage a build-host key, enable it globally:
+If you'd rather forward your local agent than manage a build-host key, enable it in the inventory:
 
-```text {.nix title="clan.nix"}
-clan.core.networking.forwardAgent = true;
-```
+`clan.nix`:
 
-Or per machine in the inventory:
-
-```text {.nix title="clan.nix"}
+```nix
 inventory.machines.my-machine = {
   deploy.targetHost = "root@target.example.com";
   deploy.buildHost  = "root@builder.example.com";
   deploy.forwardAgent = true;
 };
 ```
-
-:::admonition[Resolution Order]{type=note}
-Clan resolves `forwardAgent` in this order, highest priority first:
-
-1. `inventory.machines.<name>.deploy.forwardAgent`
-2. `clan.core.networking.forwardAgent`
-3. Default: `false`
-:::
 
 ## Host Key Verification
 
@@ -142,9 +136,10 @@ error: failed to start SSH connection to '<target-host>'
 
 Clan forwards the `--host-key-check` setting to the build host and applies it to the SSH connection that the builder opens to the target. A flag you set on your workstation ends up governing a connection two hops away, which is why the fix works without you ever logging in to the build host.
 
-:::admonition[Multiple Build Hosts]{type=note}
-If you have more than one build host, each one needs its own `known_hosts` entry for the target. Clan does not sync them. Run the first deploy through each build host with `--host-key-check accept-new`, once per builder. From then on, strict checking takes over on that builder.
-:::
+> [!NOTE]
+> **Multiple Build Hosts**
+>
+> If you have more than one build host, each one needs its own `known_hosts` entry for the target. Clan does not sync them. Run the first deploy through each build host with `--host-key-check accept-new`, once per builder. From then on, strict checking takes over on that builder.
 
 ## Troubleshooting
 
@@ -158,15 +153,16 @@ If you see this error without a separate `buildHost`, agent forwarding will not 
 ssh root@<target-host>
 ```
 
-:::admonition[Automatic Detection]{type=tip}
-Clan detects SSH authentication and host-key failures during deployment and prints guidance that points to this page.
-:::
+> [!TIP]
+> **Automatic Detection**
+>
+> Clan detects SSH authentication and host-key failures during deployment and prints guidance that points to this page.
 
 ## Related
 
-- [Build Host](/docs/guides/build-host) — when and how to set `deploy.buildHost` in the first place.
-- [Private Flake Inputs](/docs/guides/private-inputs) — using private Git repositories as flake inputs without agent forwarding.
-- [NixOS Rebuild](/docs/guides/nixos-rebuild) — using `nixos-rebuild` directly instead of `clan machines update`.
+- [Build Host](build-host.md) — when and how to set `deploy.buildHost` in the first place.
+- [Private Flake Inputs](private-inputs.md) — using private Git repositories as flake inputs without agent forwarding.
+- [NixOS Rebuild](nixos-rebuild.md) — using `nixos-rebuild` directly instead of `clan machines update`.
 
 ## References
 

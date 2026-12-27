@@ -48,9 +48,8 @@ def test_install_errors_without_target_host(
     monkeypatch: pytest.MonkeyPatch,
     flake: ClanFlake,
 ) -> None:
-    """When no targetHost is configured anywhere, raise ClanError."""
+    """When no targetHost is configured, raise ClanError."""
     config = create_test_machine_config()
-    config["clan"]["core"]["networking"]["targetHost"] = None
     flake.machines["myhost"] = config
     flake.refresh()
     monkeypatch.chdir(flake.path)

@@ -14,18 +14,67 @@
         pkgs.lib.optionalAttrs
           (pkgs.stdenv.hostPlatform.isLinux && pkgs.stdenv.hostPlatform.system == "x86_64-linux")
           {
-            clan-test-update =
+            nixos-test-update =
               let
-                clan-core = self;
-                nixosLib = import (self.inputs.nixpkgs + "/nixos/lib") { };
+                inherit (pkgs.stdenv.hostPlatform) system;
+
+                systemsFile = builtins.toFile "flake.systems.nix" ''[ "${system}" ]'';
+
+                testFlake =
+                  let
+                    flakeExpr = import ./flake.nix;
+                    flake = flakeExpr.outputs (
+                      lib.intersectAttrs flakeExpr.inputs self.inputs
+                      // {
+                        self = flake // {
+                          outPath = ./.;
+                        };
+                        clan-core = self;
+                        systems = systemsFile;
+                      }
+                    );
+                  in
+                  flake;
+
+                clan-core-flake = self.filter {
+                  name = "clan-core-flake-filtered";
+                  include = [
+                    "flake.nix"
+                    "flake.lock"
+                    "checks"
+                    "lib"
+                    "modules"
+                    "nixosModules"
+                  ];
+                };
+
+                # The test's flake with a lock file that needs no network
+                flakeForSandbox =
+                  pkgs.runCommand "update-test-flake-${system}" { nativeBuildInputs = [ pkgs.nix ]; }
+                    ''
+                      cp -r ${./.} $out
+                      chmod +w -R $out
+                      export HOME=$(mktemp -d)
+                      nix flake lock $out \
+                        --extra-experimental-features 'nix-command flakes' \
+                        --override-input nixpkgs ${self.inputs.nixpkgs} \
+                        --override-input systems 'path://${systemsFile}' \
+                        --override-input clan-core ${clan-core-flake} \
+                        --override-input clan-core/flake-parts ${self.inputs.flake-parts} \
+                        --override-input clan-core/treefmt-nix ${self.inputs.treefmt-nix} \
+                        --override-input clan-core/nix-select ${self.inputs.nix-select} \
+                        --override-input clan-core/sops-nix ${self.inputs.sops-nix} \
+                        --override-input clan-core/disko ${self.inputs.disko} \
+                        --override-input clan-core/systems ${self.inputs.systems}
+                    '';
               in
-              nixosLib.runTest (
+              self.clanLib.test.baseTest (
                 { config, ... }:
                 let
                   closureInfo = pkgs.closureInfo {
                     rootPaths = [
-                      self.packages.${pkgs.stdenv.hostPlatform.system}.clan-cli-full
-                      config.clan.test.machinesCross.${pkgs.stdenv.hostPlatform.system}.machine.config.system.build.toplevel.drvPath
+                      self.packages.${system}.clan-cli-full
+                      testFlake.nixosConfigurations.machine.config.system.build.toplevel.drvPath
                       config.nodes.machine.system.build.toplevel.drvPath
                       pkgs.stdenv.drvPath
                       pkgs.buildPackages.lndir
@@ -34,27 +83,23 @@
                       pkgs.openssh.dev
                       pkgs.nix
                     ]
-                    ++ builtins.map (i: i.outPath) (builtins.attrValues self.inputs)
-                    ++ builtins.map (import ../installation/facter-report.nix) (
+                    ++ map (i: i.outPath) (lib.attrValues self.inputs)
+                    ++ map (import ../installation/facter-report.nix) (
                       lib.filter (lib.hasSuffix "linux") flakeModule.config.systems
                     );
                   };
-
                 in
                 {
-                  imports = [
-                    clan-core.modules.nixosTest.clanTest
+                  name = "update";
+
+                  nodes.machine = {
+                    imports = [ testFlake.nixosModules.clan-machine-machine ];
+                    virtualisation.additionalPaths = [ closureInfo ];
+                  };
+
+                  extraPythonPackages = _p: [
+                    self.legacyPackages.${system}.nixosTestLib
                   ];
-                  hostPkgs = pkgs;
-
-                  name = "clan-test-update";
-
-                  clan.test.fromFlake = ./.;
-
-                  nodes.machine.virtualisation.additionalPaths = [ closureInfo ];
-                  # Needs a writable in-VM nix store with a nix database for
-                  # `clan machines update` and `nix copy`
-                  clan.test.useContainers = false;
 
                   testScript =
                     let
@@ -88,15 +133,11 @@
                           # Prepare test flake and Nix store
                           flake_dir, store_dir = prepare_test_flake(
                               temp_dir,
-                              "${config.clan.test.flakeForSandbox}",
+                              "${flakeForSandbox}",
                               "${closureInfo}"
                           )
                           (flake_dir / ".clan-flake").write_text("")  # Ensure .clan-flake exists
 
-                          # Generate passage identity for the test driver (needed for clan vars keygen)
-                          passage_dir = Path(temp_dir) / ".passage"
-                          passage_dir.mkdir(parents=True, exist_ok=True)
-                          subprocess.run(["age-keygen", "-o", str(passage_dir / "identities")], check=True)
                           os.environ["HOME"] = temp_dir
 
                           machine.wait_for_open_port(22)
@@ -175,16 +216,6 @@
                               "NIX_SSHOPTS": f"-p {ssh_port} -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no",
                             },
                           )
-
-                          # generate passage identity for password-store on remote
-                          subprocess.run([
-                              "ssh",
-                              "-p", str(ssh_port),
-                              "-o", "UserKnownHostsFile=/dev/null",
-                              "-o", "StrictHostKeyChecking=no",
-                              "root@localhost",
-                              "mkdir -p /root/.passage && ${pkgs.age}/bin/age-keygen -o /root/.passage/identities",
-                          ], check=True)
 
                           # generate sops keys
                           subprocess.run([
@@ -351,7 +382,7 @@
                           machine.succeed("test -f /etc/inhibitor-test-marker")
                     '';
                 }
-              );
+              ) { inherit pkgs self; };
           };
     };
 }

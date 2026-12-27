@@ -1,33 +1,16 @@
 import argparse
 import logging
-import re
 import sys
 from pathlib import Path
 
 from clan_cli.secrets.key import generate_key
-from clan_cli.secrets.sops import KeyType, SopsKey, maybe_get_admin_public_keys
+from clan_cli.secrets.sops import SopsKey, maybe_get_admin_public_keys
 from clan_cli.secrets.users import add_user
 from clan_lib.api.directory import get_clan_dir
 from clan_lib.flake import Flake  # noqa: TC002
 from clan_lib.vars.keygen import get_user_or_default
 
 log = logging.getLogger(__name__)
-
-_AGE_SECRET_STORE = re.compile(r'secretStore\s*=\s*"age"')
-
-
-def _template_uses_age_backend(flake_dir: Path) -> bool:
-    """Whether a freshly created clan selects the age vars backend.
-
-    Reads the template sources instead of evaluating the flake: right after
-    `create_clan` the clan-core input may not be locked yet (`--no-update`),
-    and evaluating would fetch clan-core just to answer this question.
-    """
-    return any(
-        _AGE_SECRET_STORE.search(nix_file.read_text())
-        for nix_file in (flake_dir / "clan.nix", flake_dir / "flake.nix")
-        if nix_file.exists()
-    )
 
 
 def _select_keys_interactive(pub_keys: list[SopsKey]) -> list[SopsKey]:
@@ -85,37 +68,6 @@ def select_admin_keys(interactive: bool) -> list[SopsKey]:
                 "You must backup the key before proceeding. This is critical for data recovery!",
             )
     return [key]
-
-
-def age_recipients(keys: list[SopsKey]) -> list[str]:
-    """Public keys usable as recipients of the age vars backend."""
-    return [key.pubkey for key in keys if key.key_type == KeyType.AGE]
-
-
-def register_admin_keys(
-    flake_dir: Path,
-    keys: list[SopsKey],
-    user: str | None = None,
-) -> None:
-    """Grant the admin keys access to the secrets of a freshly created clan.
-
-    The age backend takes its recipients from clan.nix, which `create_clan`
-    already filled in. The sops backend needs a sops user in the repository.
-    """
-    if _template_uses_age_backend(flake_dir):
-        if not age_recipients(keys):
-            log.warning(
-                "None of the selected keys is an age key. Add your age public key "
-                "to vars.settings.recipients.default in clan.nix.",
-            )
-        return
-    add_user(
-        clan_dir=flake_dir,
-        name=get_user_or_default(user),
-        keys=keys,
-        force=True,
-        flake_dir=flake_dir,
-    )
 
 
 def _create_secrets_user(

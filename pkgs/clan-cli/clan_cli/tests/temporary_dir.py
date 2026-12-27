@@ -12,7 +12,6 @@ log = logging.getLogger(__name__)
 
 TEMPDIR = None
 # macOS' default temporary directory is too long for unix sockets
-# This can break applications such as gpg-agent
 if platform == "darwin":
     TEMPDIR = Path("/tmp")  # noqa: S108 - Required on macOS due to socket path length limits
 
@@ -32,11 +31,6 @@ def temporary_home(temp_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     runtime_dir = temp_dir / "xdg-runtime-dir"
     runtime_dir.mkdir()
     runtime_dir.chmod(0o700)
-
-    gpgdir = runtime_dir / "gpgagent"
-    gpgdir.mkdir()
-    gpgdir.chmod(0o700)
-    monkeypatch.setenv("GPG_AGENT_INFO", str(gpgdir))
 
     # Iterate over all environment variables
     for key, value in os.environ.items():

@@ -3,9 +3,7 @@ import logging
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import TypedDict
 
-from clan_lib.api import API
 from clan_lib.cmd import Log, RunOpts, run
 from clan_lib.dirs import specific_machine_dir
 from clan_lib.errors import ClanCmdError, ClanError
@@ -23,9 +21,8 @@ from clan_lib.machines.nixos_anywhere import (
     add_target_private_key,
     add_test_store_workaround,
     setup_environ,
-    wrap_nix_shell,
 )
-from clan_lib.nix import nix_config, nix_eval
+from clan_lib.nix import nix_config, nix_eval, nix_shell
 from clan_lib.ssh.remote import Remote
 
 log = logging.getLogger(__name__)
@@ -114,7 +111,6 @@ class HardwareGenerateOptions:
     debug: bool = False
 
 
-@API.register
 def run_machine_hardware_info_init(
     opts: HardwareGenerateOptions,
     target_host: Remote,
@@ -155,7 +151,7 @@ def run_machine_hardware_info_init(
     cmd = add_nix_options(cmd, machine)
     cmd = add_ssh_options(cmd, target_host)
     cmd = add_target(cmd, target_host)
-    cmd = wrap_nix_shell(cmd, target_host)
+    cmd = nix_shell(["nixos-anywhere"], cmd)
 
     run(
         cmd,
@@ -193,7 +189,6 @@ def run_machine_hardware_info_init(
     return opts.backend
 
 
-@API.register
 def run_machine_hardware_info_update(
     opts: HardwareGenerateOptions,
     target_host: Remote,
@@ -265,27 +260,3 @@ def run_machine_hardware_info_update(
         ) from e
 
     return opts.backend
-
-
-def get_machine_hardware_config(machine: Machine) -> HardwareConfig:
-    """Detect and return the full hardware configuration for the given machine.
-
-    Returns:
-        HardwareConfig: Structured hardware information, or None if unavailable.
-
-    """
-    return HardwareConfig.detect_type(machine)
-
-
-class MachineHardwareBrief(TypedDict):
-    hardware_config: HardwareConfig
-    platform: str | None
-
-
-@API.register
-def get_machine_hardware_summary(machine: Machine) -> MachineHardwareBrief:
-    """Return a high-level summary of hardware config and platform type."""
-    return {
-        "hardware_config": get_machine_hardware_config(machine),
-        "platform": get_machine_target_platform(machine),
-    }

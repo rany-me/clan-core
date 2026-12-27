@@ -11,7 +11,7 @@ graph LR
     A[Generator Script] --> B[Output Files]
     C[User Prompts] --> A
     D[Dependencies] --> A
-    B --> E[Secret Storage<br/>sops/age/password-store]
+    B --> E[Secret Storage<br/>sops]
     B --> F[Nix Store<br/>public files]
     E --> G[Machine Deployment]
     F --> G
@@ -21,7 +21,7 @@ graph LR
 
 **Declarative generation.** Unlike imperative secret management, vars are declared in your NixOS configuration and generated deterministically, making deployments reproducible.
 
-**Separation of concerns.** Generation logic lives in generator scripts. Storage is handled by pluggable backends (sops, password-store, etc.). Deployment runs through NixOS activation scripts. Access control is enforced through file permissions and ownership.
+**Separation of concerns.** Generation logic lives in generator scripts. Storage is handled by sops for secrets, and by plain files in the repository for public values. Deployment runs through NixOS activation scripts. Access control is enforced through file permissions and ownership.
 
 **Composability through dependencies.** Generators can depend on outputs from other generators, enabling complex workflows:
 
@@ -36,14 +36,9 @@ You can build systems like certificate authorities where intermediate certificat
 
 **Type safety.** Secret files are accessed via `.path` only (their plaintext content is never readable at evaluation time) and are deployed to `/run/secrets/` on the target machine (or `/run/secrets-for-users/` when `neededFor = "users"`). Public files are accessed via either `.path` or `.value` and are stored in the nix store. This separation prevents accidental exposure of secrets.
 
-### Storage Backend Architecture
+### Storage
 
-Pluggable storage backends handle encryption/decryption:
-
-- `sops` (default): integrates with Clan's existing sops encryption
-- `password-store`: for users already using pass
-- `age`: stores secrets encrypted with age recipients
-- `custom`: define your own secret store
+Secret files are encrypted with sops, see [Encryption Keys](sops/secrets.md). Public files are stored as plain text in `vars/`.
 
 ### When Generation Runs
 

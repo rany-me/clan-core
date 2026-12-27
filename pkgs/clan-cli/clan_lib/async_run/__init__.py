@@ -84,18 +84,6 @@ class AsyncOpts:
 ASYNC_CTX_THREAD_LOCAL = threading.local()
 
 
-def set_current_thread_opkey(op_key: str) -> None:
-    """Set the current thread's operation key."""
-    ctx = get_async_ctx()
-    ctx.op_key = op_key
-
-
-def get_current_thread_opkey() -> str | None:
-    """Get the current thread's operation key."""
-    ctx = get_async_ctx()
-    return ctx.op_key
-
-
 def is_async_cancelled() -> bool:
     """Check if the current task has been cancelled."""
     return get_async_ctx().should_cancel()
@@ -207,10 +195,6 @@ class AsyncFuture[R]:
 @dataclass
 class AsyncFutureRef[R, Q](AsyncFuture[R]):
     ref: Q | None
-
-
-class AsyncOptsRef[Q](AsyncOpts):
-    ref: Q | None = None
 
 
 @dataclass

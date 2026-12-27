@@ -3,7 +3,6 @@
   nix-unit,
   clan-cli,
   mkShell,
-  passage,
   ruff,
   self,
   self',
@@ -21,7 +20,6 @@ mkShell {
       ]
       ++ (clan-cli.devshellPyDeps ps)
     ))
-    passage
     ruff
     nix-unit
   ]

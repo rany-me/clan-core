@@ -31,9 +31,10 @@ Add a `specialisation` block to your NixOS configuration. Each entry names a var
 
 The `nvidia` specialisation inherits the full parent configuration and layers Nvidia driver options on top. The `plasma` specialisation does the same, adding Plasma alongside the base GNOME setup. Both appear as separate boot entries after you rebuild.
 
-:::admonition[Overriding parent values]{type=tip}
-Specialisations receive the parent config by default. If the parent sets a value that a specialisation needs to change, mark the parent value with `lib.mkDefault` so the specialisation can override it without priority conflicts. In the example above, `hardware.nvidia.modesetting.enable = lib.mkDefault false;` allows the `nvidia` specialisation to set it to `true`.
-:::
+> [!TIP]
+> **Overriding parent values**
+>
+> Specialisations receive the parent config by default. If the parent sets a value that a specialisation needs to change, mark the parent value with `lib.mkDefault` so the specialisation can override it without priority conflicts. In the example above, `hardware.nvidia.modesetting.enable = lib.mkDefault false;` allows the `nvidia` specialisation to set it to `true`.
 
 ## Starting from scratch with inheritParentConfig
 
@@ -77,9 +78,10 @@ Sometimes the base configuration should include options that specialisations sho
 }
 ```
 
-:::admonition[Condition requires specialisations]{type=warning}
-The expression `config.specialisation != {}` evaluates to `false` when no specialisations are defined. The conditional block only takes effect when at least one specialisation exists in the configuration.
-:::
+> [!WARNING]
+> **Condition requires specialisations**
+>
+> The expression `config.specialisation != {}` evaluates to `false` when no specialisations are defined. The conditional block only takes effect when at least one specialisation exists in the configuration.
 
 ## Activating a specialisation at boot
 
@@ -95,9 +97,10 @@ clan machines update my-machine --specialisation nvidia
 
 This builds the system configuration and activates the named specialisation on the target machine. The specialisation's `switch-to-configuration switch` script runs on the target, applying the configuration without a reboot.
 
-:::admonition[Runtime limitations]{type=warning}
-Not all configuration changes can take effect at runtime. If a specialisation uses a different kernel, for example, the running kernel will not change until you reboot and select the specialisation from the boot menu.
-:::
+> [!WARNING]
+> **Runtime limitations**
+>
+> Not all configuration changes can take effect at runtime. If a specialisation uses a different kernel, for example, the running kernel will not change until you reboot and select the specialisation from the boot menu.
 
 You can also switch specialisations directly on the target machine using `nixos-rebuild`:
 

@@ -52,7 +52,6 @@
   # disko config
   boot.loader.grub.efiSupport = lib.mkDefault true;
   boot.loader.grub.efiInstallAsRemovable = lib.mkDefault true;
-  clan.core.vars.settings.secretStore = "sops";
   clan.core.vars.generators.test-partitioning = {
     files.test.neededFor = "partitioning";
     script = ''

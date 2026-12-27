@@ -1,17 +1,15 @@
-import subprocess
 from pathlib import Path
 
 import pytest
-from clan_cli.tests.age_keys import KeyPair
 from clan_cli.tests.fixtures_flakes import ClanFlake, create_test_machine_config
 from clan_cli.tests.helpers import cli
-from clan_cli.vars.public_modules import in_repo as in_repo_mod
 from clan_lib.errors import ClanError
 from clan_lib.flake import Flake
 from clan_lib.machines.machines import Machine
 from clan_lib.vars._types import GeneratorId, PerMachine, Shared
 from clan_lib.vars.get import VarNotFoundError, get_machine_var
-from clan_lib.vars.secret_modules import age, sops
+from clan_lib.vars.public_modules import in_repo as in_repo_mod
+from clan_lib.vars.secret_modules import sops
 
 
 def test_cp_command_no_flake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -62,52 +60,23 @@ def test_cp_command_simple(
     )
 
 
-SECRET_STORES = {"sops": sops.SecretStore, "age": age.SecretStore}
-
-
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
-@pytest.mark.parametrize(
-    ("src_backend", "dest_backend"),
-    [("sops", "sops"), ("age", "age"), ("sops", "age"), ("age", "sops")],
-)
 def test_cp_command_secret(
     monkeypatch: pytest.MonkeyPatch,
     flake_with_sops: ClanFlake,
-    age_keys: list[KeyPair],
-    src_backend: str,
-    dest_backend: str,
 ) -> None:
-    """Copying a secret var stores the source value in the destination machine's secret backend."""
+    """Copying a secret var stores the source value for the destination machine."""
     flake = flake_with_sops
-    age_key = age_keys[0]
 
-    for machine, backend in [("machine1", src_backend), ("machine2", dest_backend)]:
+    for machine in ["machine1", "machine2"]:
         config = flake.machines[machine] = create_test_machine_config()
-        clan_vars = config["clan"]["core"]["vars"]
-        clan_vars["settings"]["secretStore"] = backend
-        generator = clan_vars["generators"]["generator"]
+        generator = config["clan"]["core"]["vars"]["generators"]["generator"]
         generator["files"]["my_secret"]["secret"] = True
         generator["script"] = 'echo -n "$RANDOM$RANDOM" > "$out"/my_secret'
 
     flake.refresh()
     monkeypatch.chdir(flake.path)
-
-    # age backend: recipients for both machines and an identity to decrypt with
-    (flake.path / "clan.nix").write_text(
-        "{\n"
-        f'  vars.settings.recipients.hosts.machine1 = ["{age_key.pubkey}"];\n'
-        f'  vars.settings.recipients.hosts.machine2 = ["{age_key.pubkey}"];\n'
-        "}\n"
-    )
-    age_key_file = flake.path / ".age" / "key.txt"
-    age_key_file.parent.mkdir()
-    age_key_file.write_text(age_key.privkey)
-    monkeypatch.setenv("AGE_KEYFILE", str(age_key_file))
-    subprocess.run(["git", "add", "."], cwd=flake.path, check=True)
-    subprocess.run(
-        ["git", "commit", "-m", "setup age backend"], cwd=flake.path, check=True
-    )
 
     cli.run(["vars", "generate", "--flake", str(flake.path), "machine1"])
     cli.run(
@@ -132,9 +101,9 @@ def test_cp_command_secret(
     assert dest_value == src_value
 
     dest_key = GeneratorId(name="generator", placement=PerMachine("machine2"))
-    assert SECRET_STORES[dest_backend](flake_obj).exists(dest_key, "my_secret")
-    if src_backend != dest_backend:
-        assert not SECRET_STORES[src_backend](flake_obj).exists(dest_key, "my_secret")
+    store = sops.SecretStore(flake_obj)
+    assert store.machine_has_access(dest_key, "my_secret", "machine2")
+    assert not store.machine_has_access(dest_key, "my_secret", "machine1")
 
 
 @pytest.mark.broken_on_darwin

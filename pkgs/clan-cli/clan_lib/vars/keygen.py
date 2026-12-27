@@ -1,12 +1,6 @@
 import getpass
 import logging
-from pathlib import Path
 
-from clan_cli.secrets.key import generate_key
-from clan_cli.secrets.sops import maybe_get_admin_public_keys
-from clan_cli.secrets.users import add_user
-
-from clan_lib.api import API
 from clan_lib.errors import ClanError
 
 log = logging.getLogger(__name__)
@@ -24,21 +18,3 @@ def get_user_or_default(user: str | None) -> str:
 
 
 # TODO: Unify with "create clan" should be done automatically
-@API.register
-def create_secrets_user(
-    flake_dir: Path,
-    user: str | None = None,
-    force: bool = False,
-) -> None:
-    """Initialize sops keys for vars"""
-    user = get_user_or_default(user)
-    pub_keys = maybe_get_admin_public_keys()
-    if not pub_keys:
-        pub_keys = [generate_key()]
-    add_user(
-        clan_dir=flake_dir,
-        name=user,
-        keys=pub_keys,
-        force=force,
-        flake_dir=flake_dir,
-    )

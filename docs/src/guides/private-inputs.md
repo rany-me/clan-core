@@ -2,9 +2,10 @@
 
 This guide walks through pulling a private Git repository into your flake inputs, using a Gitea, GitHub, or GitLab repository as the example. The payoff: `clan machines update` deploys the private code without you installing credentials on the build host or the target host, and without forwarding your SSH agent.
 
-:::admonition[Prerequisites]{type=note}
-An SSH key on your workstation (see [Create an SSH key](/docs/getting-started/create-an-ssh-key)) and an account on the Git host that can read the private repository.
-:::
+> [!NOTE]
+> **Prerequisites**
+>
+> An SSH key on your workstation (see [Create an SSH key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent)) and an account on the Git host that can read the private repository.
 
 ## Background
 
@@ -34,14 +35,16 @@ A response from the Git host confirms the key is registered. A direct `git clone
 
 In your `flake.nix`, add the input using the `ssh://` URL for the repository:
 
-```text {.nix title="flake.nix"}
+`flake.nix`:
+
+```nix
 {
   inputs = {
-    clan-core.url = "https://git.clan.lol/clan/clan-core/archive/main.tar.gz";
+    clan-core.url = "github:rany-me/clan-core";
 
     my-private-pkgs = {
       type = "git";
-      url  = "ssh://gitea@gitea.example.com/Luis/my-private-nix-packages.git";
+      url = "ssh://gitea@gitea.example.com/Luis/my-private-nix-packages.git";
     };
   };
 
@@ -55,9 +58,10 @@ The exact URL depends on your Git host:
 - **GitHub:** `ssh://git@github.com/<user>/<repo>.git`
 - **GitLab:** `ssh://git@gitlab.com/<group>/<repo>.git`
 
-:::admonition[Use `type = "git"`, Not the Shorthand]{type=tip}
-The shorthand fetchers `github:owner/repo` and `gitlab:owner/repo` go over HTTPS and do not use your SSH key. For private repositories, use an explicit `type = "git"` input with an `ssh://` URL. Nix will hand the transport to `git`, which then picks up your SSH configuration and agent.
-:::
+> [!TIP]
+> **Use `type = "git"`, Not the Shorthand**
+>
+> The shorthand fetchers `github:owner/repo` and `gitlab:owner/repo` go over HTTPS and do not use your SSH key. For private repositories, use an explicit `type = "git"` input with an `ssh://` URL. Nix will hand the transport to `git`, which then picks up your SSH configuration and agent.
 
 ## 3. Lock the Input
 
@@ -75,7 +79,9 @@ nix flake update my-private-pkgs
 
 Consume the input like any other flake input:
 
-```text {.nix title="machines/my-machine/configuration.nix"}
+`machines/my-machine/configuration.nix`:
+
+```nix
 { pkgs, inputs, ... }:
 {
   environment.systemPackages = [
@@ -92,7 +98,7 @@ clan machines update my-machine
 
 Clan evaluates the flake on your workstation. Nix calls out to `git`, which uses your local SSH key to authenticate against the Git host and fetch the revision pinned in `flake.lock`. The resolved sources, including the private repository, are archived and uploaded to the build host. The build host never speaks to the private Git host and never sees your SSH key.
 
-If you also set `deploy.buildHost`, the build-to-target SSH hop is a separate authentication problem from flake input fetching. See the [Build Host](/docs/guides/build-host) guide for that one.
+If you also set `deploy.buildHost`, the build-to-target SSH hop is a separate authentication problem from flake input fetching. See the [Build Host](build-host.md) guide for that one.
 
 ## Troubleshooting
 
@@ -118,10 +124,10 @@ If `git clone` works but `nix flake lock` still fails, check that you used `type
 
 ### The Build Host Tries to Fetch the Private Repository
 
-It shouldn't. Clan evaluates the flake on your workstation, so by the time the build host receives the sources, the private repository has already been resolved. If the build host really is reaching out to the Git host, you are probably running `nixos-rebuild` directly with `--flake` pointing at a URL the build host has to resolve on its own. Either switch to `clan machines update`, or follow the [NixOS Rebuild](/docs/guides/nixos-rebuild) guide to upload the flake source yourself first.
+It shouldn't. Clan evaluates the flake on your workstation, so by the time the build host receives the sources, the private repository has already been resolved. If the build host really is reaching out to the Git host, you are probably running `nixos-rebuild` directly with `--flake` pointing at a URL the build host has to resolve on its own. Either switch to `clan machines update`, or follow the [NixOS Rebuild](nixos-rebuild.md) guide to upload the flake source yourself first.
 
 ## Related
 
-- [Build Host](/docs/guides/build-host) — when deploys run through a separate builder, and how the second SSH hop is authenticated.
-- [SSH Agent Forwarding](/docs/guides/ssh-agent-forwarding) — why agent forwarding is not required for private inputs.
-- [NixOS Rebuild](/docs/guides/nixos-rebuild) — using `nixos-rebuild` directly instead of `clan machines update`.
+- [Build Host](build-host.md) — when deploys run through a separate builder, and how the second SSH hop is authenticated.
+- [SSH Agent Forwarding](ssh-agent-forwarding.md) — why agent forwarding is not required for private inputs.
+- [NixOS Rebuild](nixos-rebuild.md) — using `nixos-rebuild` directly instead of `clan machines update`.

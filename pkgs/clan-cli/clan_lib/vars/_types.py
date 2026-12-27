@@ -20,28 +20,6 @@ VALIDATION_HASH_NAME = ".validation-hash"
 
 
 @dataclass(frozen=True)
-class PerExport:
-    """Output for flake-level generators, scoped by export key.
-
-    Returns a path fragment: `per-export/{exports_key}`
-    """
-
-    exports_key: str
-
-    def rel_prefix(self) -> Path:
-        return Path("per-export") / self.exports_key
-
-    def sortable_key(self) -> str:
-        return self.exports_key
-
-    def log_prefix(self) -> str:
-        return f"export: {self.exports_key}"
-
-    def __str__(self) -> str:
-        return f"export: {self.exports_key}"
-
-
-@dataclass(frozen=True)
 class Shared:
     """Output shared across all machines.
 
@@ -84,7 +62,7 @@ class PerMachine:
 
 
 # determines where a generator's output lives on disk.
-Placement = Shared | PerMachine | PerExport
+Placement = Shared | PerMachine
 
 
 @dataclass(frozen=True)
@@ -161,12 +139,6 @@ class GeneratorStore(Protocol):
 
     def validation(self) -> str | None: ...
     def with_toggled_share(self, machine: str) -> "GeneratorStore": ...
-
-
-@dataclass
-class GeneratorUpdate:
-    generator: str
-    prompt_values: dict[str, str]
 
 
 class StoreBase(ABC):
@@ -293,9 +265,6 @@ class StoreBase(ABC):
                     prev_generator = generator.with_toggled_share(machine)
                     if self.exists(prev_generator.key, var.name):
                         changed_files += self.delete(prev_generator.key, var.name)
-            case PerExport(_):
-                # No migration needed for PerExport
-                pass
 
         if self.exists(generator.key, var.name):
             if self.is_secret_store:

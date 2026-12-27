@@ -1,89 +1,70 @@
 # Next (unreleased)
 
-<!-- Release notes for the next, not-yet-scheduled stable release.
-     Rename this file to the version (e.g. 26-11.md) once the release is cut. -->
+<!-- Rename this file to the version once the release is cut. -->
+
+This release reduces Clan to three things: `lib.clan`, vars stored with sops and age, and the CLI commands that install, update and connect to machines.
 
 ## Breaking Changes
 
-### `users`: `prompt` now defaults to `false`
+### Removed services
 
-The `users` service now generates a random password instead of prompting for
-one. Already generated passwords are unaffected. Set
-`roles.default.settings.prompt = true` to keep being prompted when adding new
-machines.
+clan-core no longer ships services, and the `clan.service` system is gone:
 
-### Removed `clan state` subcommand
+- `inventory.instances`, `modules`, exports and `clan.core.exports`
+- Inventory tags, `machineClass`, and machine attributes other than `deploy` and `installedAt`
+- `clan network`, and the `clan_lib.network` modules for direct connections, Tor, ZeroTier and iroh
+- `clan backups`, `clan.core.backups` and `clan.core.state`
 
-The `clan state` subcommand has been removed. It only supported listing the
-`clan.core.state` folders of a machine. The `clan.core.state` NixOS options
-remain unchanged, as backups still rely on them.
+Import the NixOS modules you need into your machines.
 
-### `clan machines generations` up-to-date check removed
+### Removed NixOS options and defaults
 
-`clan machines generations` no longer reports whether a machine is up to date.
-That check was based on the telegraf metrics collection, which required the old
-monitoring module that no longer exists. The remaining generations listing is
-unaffected.
+- `clan.core.enableRecommendedDefaults` and everything it set
+- `clan.core.networking.*`. Set `inventory.machines.<name>.deploy` instead.
+- `clan.core.deployment.requireExplicitUpdate`. `clan machines update` without a name updates every machine with a `deploy.targetHost`.
+- `clan.core.postgresql`, the `user-firewall` module and `services.wayland-proxy-virtwl`
 
-### Removed leftover VM modules
+### No ZFS defaults
 
-Following the earlier removal of the `vms` subcommand, the remaining dead VM
-support code has been dropped, including the `waypipe` NixOS module and the
-`system.clan.vm.create` output in `clanCore`.
+clan-core no longer sets `networking.hostId`, `boot.zfs.forceImportRoot`, `services.zfs.autoSnapshot` or `services.zfs.autoScrub`.
 
-### Removed `data-mesher` and `dm-dns`
+**If you use ZFS**, set these before updating. Machines installed with the old default need the same `hostId`, or the pool may fail to import at boot:
 
-The `data-mesher` and `dm-dns` services have been removed, together with the
-`data-mesher` flake input, its NixOS module in `clanCore`, the `dataMesher`
-export interface, and the internal SSL services guide that built on them.
-Remove any `data-mesher` or `dm-dns` instances from your inventory before
-updating. The `data-mesher-*` and `dm-dns*` vars generators are no longer used
-and their files can be deleted. `clan.core.networking.internalListenAddresses`
-is still available.
+```nix
+{
+  networking.hostId = "8425e349";
+  boot.zfs.forceImportRoot = false;
+  services.zfs.autoSnapshot.enable = true;
+  services.zfs.autoSnapshot.monthly = 1;
+  services.zfs.autoScrub.enable = true;
+}
+```
 
-### New clans use the age vars backend
+### Vars only support sops with age
 
-The `default` clan template used by `clan init` is simpler and selects the
-[age backend](/docs/guides/vars/age/age-backend) for secrets
-(`vars.settings.secretStore = "age"`). `clan init` writes the public key of
-your selected or newly generated age key into
-`vars.settings.recipients.default`, instead of creating a sops user under
-`sops/users/`. Templates that keep the sops backend (e.g. `minimal`) still get
-a sops user. The template also enables the experimental `p2p-ssh-iroh`
-service on all machines, so `clan ssh` and `clan machines update` reach
-installed machines without configuring an IP address. The unused
-`modules/gnome.nix` example was dropped from the template. Existing clans are
-unaffected.
+- The age, password-store and VM backends, custom stores, and PGP keys
+- `vars.settings` and `clan.core.vars.settings`
+- `clan vars export` and `clan vars import`
 
-### `monitoring`: Alloy config split into multiple files
+Export your vars and import them into the sops backend before updating.
 
-The generated Alloy config `/etc/alloy/config.alloy` has been split into
-`metrics-collector.alloy`, `logs-collector.alloy`, and `writers.alloy`. Alloy
-loads all `.alloy` files in `/etc/alloy` as one config, so a custom
-`environment.etc."alloy/config.alloy"` no longer replaces the generated config.
-It is loaded alongside the new files, and any component names it shares with
-them conflict. To replace part of the generated config, override the
-corresponding file instead.
+### Removed `clan secrets`
 
-## Fixes
+Use `clan vars keygen` to add your key and `clan vars fix` to encrypt again after a key changed. Other keys are [files in `sops/`](../guides/vars/sops/secrets.md). Secret groups are gone: list every user in `sops/users/`.
 
-### yggdrasil: multicast peer discovery now actually on by default
+### Removed commands and flags
 
-The empty `multicastInterfaces` default silently disabled multicast peer
-discovery. It is now enabled on all interfaces by default, with direct
-local links preferred over overlay interfaces and static peers. Set
-`settings.multicastInterfaces = [ ]` to opt out.
+- `clan init`, `clan templates`, `clan machines create` and all templates. The [quick start](../getting-started/quick-start.md) shows the files to write.
+- `clan flash`, `clan state`, `clan select` and `clan show`
+- `clan machines build --format`, which built disk images, and `--system`
+
+### Removed outputs
+
+- `flakeModules`. Call `clan-core.lib.clan` and use its `config`.
+- macOS machines and the nix-darwin input. The CLI still runs on macOS.
+- `clanLib` functions other than `clan`, and the `clanTest` framework
+- The Python API registry with its TypeScript and OpenAPI packages, and the packages `clan-release-diff`, `clan-site`, `editor`, `go-ssb` and `network-status`
 
 ## Changes
 
-### p2p-ssh-iroh is no longer experimental
-
-The `p2p-ssh-iroh` service is now considered stable. Its experimental
-warnings have been removed from the service and networking docs.
-
-### `monitoring`: configurable Prometheus collectors
-
-The monitoring client role has a new `settings.prometheus.collectors` option
-that sets the collectors of the Alloy `prometheus.exporter.unix` component. It
-defaults to the previously hardcoded `cpu`, `filesystem`, `meminfo`, and
-`systemd` collectors.
+- The docs are plain Markdown in `docs/src/`. [Build the option and CLI references](../reference/index.md) as Markdown.

@@ -6,10 +6,6 @@ from clan_lib.machines.machine_name import (
 )
 
 
-def validate_hostname(hostname: str) -> bool:
-    return is_valid_machine_name(hostname)
-
-
 def machine_name_type(arg_value: str) -> str:
     if len(arg_value) > MAX_MACHINE_NAME_LENGTH:
         msg = (

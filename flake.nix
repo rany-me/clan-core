@@ -1,11 +1,8 @@
 {
-  description = "clan.lol base operating system";
+  description = "Manage a fleet of NixOS machines";
 
   inputs = {
     nixpkgs.url = "https://nixos.org/channels/nixpkgs-unstable/nixexprs.tar.xz";
-
-    nix-darwin.url = "github:nix-darwin/nix-darwin";
-    nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
 
     flake-parts.url = "github:hercules-ci/flake-parts";
     flake-parts.inputs.nixpkgs-lib.follows = "nixpkgs";
@@ -22,85 +19,33 @@
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
 
     nix-select.url = "github:rany-me/nix-select";
-
   };
 
   outputs =
-    inputs@{
-      nixpkgs,
-      systems,
-      flake-parts,
-      ...
-    }:
-    let
-      inherit (nixpkgs.lib)
-        filter
-        optional
-        pathExists
-        ;
-    in
-    flake-parts.lib.mkFlake
+    inputs@{ flake-parts, systems, ... }:
+    flake-parts.lib.mkFlake { inherit inputs; } (
+      { lib, ... }:
       {
-        inherit inputs;
+        systems = import systems;
+        imports = [
+          flake-parts.flakeModules.modules
+        ]
+        # The eval checks copy only the files they need, so tolerate missing ones.
+        ++ lib.filter lib.pathExists [
+          ./apps.nix
+          ./checks/flake-module.nix
+          ./devShell.nix
+          ./lib/filter-clan-core/flake-module.nix
+          ./lib/flake-module.nix
+          ./modules/flake-module.nix
+          ./nixosModules/clanCore/vars/flake-module.nix
+          ./nixosModules/flake-module.nix
+          ./pkgs/flake-module.nix
+        ]
+        # treefmt-nix is optional: consumers can point the input at nothing.
+        ++ lib.optional (
+          lib.pathExists ./formatter.nix && inputs.treefmt-nix ? flakeModule
+        ) ./formatter.nix;
       }
-      (
-        {
-          lib,
-          flake-parts-lib,
-          ...
-        }:
-        {
-          debug = true;
-          clan = {
-            meta.name = "clan-core";
-            inventory = {
-              machines = {
-                "test-darwin-machine" = {
-                  machineClass = "darwin";
-                };
-              };
-            };
-            # Allows downstream users to inject "unsupported" nixpkgs versions
-            checks.minNixpkgsVersion.ignore = true;
-          };
-          systems = import systems;
-          imports = [
-            flake-parts.flakeModules.modules
-          ]
-          ++
-            # only importing existing paths allows to minimize the flake for test
-            # by removing files
-            filter pathExists [
-              ./checks/flake-module.nix
-              ./clanServices/flake-module.nix
-              ./devShell.nix
-              ./apps.nix
-              ./docs/flake-module.nix
-              ./site/flake-module.nix
-              ./flakeModules/demo_iso.nix
-              ./flakeModules/flake-module.nix
-              ./lib/filter-clan-core/flake-module.nix
-              ./lib/flake-module.nix
-              ./lib/flake-parts/clan-nixos-test.nix
-              ./modules/flake-module.nix
-              ./nixosModules/clanCore/vars/flake-module.nix
-              ./nixosModules/flake-module.nix
-              ./pkgs/flake-module.nix
-              ./templates/flake-module.nix
-            ]
-          ++ lib.optional (pathExists ./flakeModules/clan.nix) (
-            import ./flakeModules/clan.nix {
-              clanLib = inputs.self.lib;
-              coreInputs = inputs.self.inputs;
-              coreModules = inputs.self.modules;
-              inherit flake-parts-lib;
-            }
-          )
-
-          # Make treefmt-nix optional
-          # This only works if you set inputs.clan-core.inputs.treefmt-nix.follows
-          # to a non-empty input that doesn't export a flakeModule
-          ++ optional (pathExists ./formatter.nix && inputs.treefmt-nix ? flakeModule) ./formatter.nix;
-        }
-      );
+    );
 }

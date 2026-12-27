@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 
 from clan_lib.machines.machines import Machine
-from clan_lib.nix import nix_shell
 from clan_lib.ssh.create import SSHKeyPair, create_secret_key_nixos_anywhere
 from clan_lib.ssh.remote import Remote
 
@@ -185,8 +184,8 @@ def add_nix_options(cmd: list[str], machine: Machine) -> list[str]:
 def add_ssh_options(cmd: list[str], target_host: Remote) -> list[str]:
     """Forward target_host.ssh_options to nixos-anywhere as --ssh-option flags.
 
-    Needed when the Remote was resolved through clan_lib.network (e.g. p2p-ssh-iroh
-    sets a ProxyCommand) — without this, nixos-anywhere shells out to plain ssh and
+    Needed when the Remote was resolved through clan_lib.network (a network
+    module may set a ProxyCommand) — without this, nixos-anywhere shells out to plain ssh and
     can't reach an address that only resolves via the proxy.
 
     host_key_check is intentionally not forwarded: nixos-anywhere hardcodes
@@ -213,25 +212,3 @@ def add_target(cmd: list[str], target_host: Remote) -> list[str]:
 
     """
     return [*cmd, target_host.target]
-
-
-def wrap_nix_shell(cmd: list[str], target_host: Remote) -> list[str]:
-    """Wrap command with nix_shell, handling socks proxy if needed.
-
-    Args:
-        cmd: The nixos-anywhere command to wrap
-        target_host: Remote target (may have socks_port set)
-
-    Returns:
-        Command wrapped with appropriate nix_shell invocation
-
-    """
-    if target_host.socks_port:
-        wrapper = target_host.socks_wrapper
-        wrapper_cmd = wrapper.cmd if wrapper else []
-        wrapper_packages = wrapper.packages if wrapper else []
-        return nix_shell(
-            ["nixos-anywhere", *wrapper_packages],
-            [*wrapper_cmd, *cmd],
-        )
-    return nix_shell(["nixos-anywhere"], cmd)

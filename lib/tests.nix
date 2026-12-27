@@ -8,11 +8,10 @@ let
     _acc: _name: value:
     lib.seq value true
   ) true;
-  inherit (clan-core.clanLib) clan getPublicValue;
+  inherit (clan-core.clanLib) clan;
 in
 #######
 {
-  clan = import ./lib-clan-tests.nix { clanLib = clan-core.clanLib; };
   autoloading = import ./dir_test.nix { inherit lib; };
   test_missing_self =
     let
@@ -49,9 +48,7 @@ in
         };
         directory = ./.;
         machines = { };
-        inventory = {
-          meta.name = "test";
-        };
+        meta.name = "test";
       };
     in
     {
@@ -59,35 +56,6 @@ in
       expected = true;
     };
 
-  test_outputs_clanInternals =
-    let
-      eval = clan {
-        self = {
-          inputs = { };
-        };
-        directory = ./.;
-        imports = [
-          # What the user needs to specify
-          {
-            directory = ./.;
-            inventory.meta.name = "test";
-          }
-        ];
-      };
-    in
-    {
-      inherit eval;
-      expr = eval.config.clanInternals.inventoryClass.inventory.meta;
-      expected = {
-        description = null;
-        icon = null;
-        name = "test";
-        domain = "clan";
-        tld = null;
-      };
-    };
-
-  # Regression test: single letter TLD should be allowed
   test_single_letter_domain =
     let
       eval = clan {
@@ -100,7 +68,7 @@ in
       };
     in
     {
-      expr = eval.config.clanInternals.inventoryClass.inventory.meta.domain;
+      expr = eval.config.meta.domain;
       expected = "x";
     };
 
@@ -119,40 +87,60 @@ in
       expected = true;
     };
 
-  test_fn_clan_core =
+  # What the CLI reads
+  test_clan_internals =
     let
       eval = clan {
         self = {
           inputs = { };
+          outPath = ./.;
         };
-        directory = ../.;
-        meta.name = "test-clan-core";
+        directory = ./clan;
+        meta.name = "test";
+        secrets.age.plugins = [ "age-plugin-yubikey" ];
+        inventory.machines.jon.deploy.targetHost = "root@jon";
+        machines.jon.nixpkgs.hostPlatform = "x86_64-linux";
       };
+      inherit (eval.config) clanInternals;
     in
     {
-      expr = builtins.attrNames eval.config.nixosConfigurations;
-      expected = [
-        "test-backup"
-        "test-inventory-machine"
-      ];
+      expr = {
+        inherit (clanInternals) relativeDirectory;
+        inherit (clanInternals.secrets.age) plugins;
+        inherit (clanInternals.inventory) machines;
+        # Built for the machine the CLI runs on, whatever the host's platform
+        system = clanInternals.machines.aarch64-linux.jon.pkgs.stdenv.hostPlatform.system;
+      };
+      expected = {
+        relativeDirectory = "clan";
+        plugins = [ "age-plugin-yubikey" ];
+        machines.jon = {
+          deploy = {
+            targetHost = "root@jon";
+            buildHost = null;
+            forwardAgent = false;
+          };
+          installedAt = null;
+        };
+        system = "aarch64-linux";
+      };
     };
 
+  # Machines can be imported by the user, for example into tests
   test_machines_are_modules =
     let
       eval = clan {
         self = {
           inputs = { };
         };
-        directory = ../.;
-        meta.name = "test-clan-core";
+        directory = ./.;
+        meta.name = "test";
+        machines.jon = { };
       };
     in
     {
       expr = builtins.attrNames eval.config.nixosModules;
-      expected = [
-        "clan-machine-test-backup"
-        "clan-machine-test-inventory-machine"
-      ];
+      expected = [ "clan-machine-jon" ];
     };
 
   test_clan_all_machines =
@@ -198,39 +186,6 @@ in
       expected = "dream2nix";
     };
 
-  test_clan_darwin_machines =
-    let
-      eval = clan {
-        self = {
-          inputs = { };
-        };
-        directory = ./.;
-        meta.name = "test";
-
-        machines.machine1 = { };
-        inventory.machines.machine2 = {
-          machineClass = "darwin";
-        };
-        inventory.machines.machine3 = {
-          machineClass = "nixos";
-        };
-      };
-    in
-    {
-      result = eval;
-      expr = {
-        nixos = builtins.attrNames eval.config.nixosConfigurations;
-        darwin = builtins.attrNames eval.config.darwinConfigurations;
-      };
-      expected = {
-        nixos = [
-          "machine1"
-          "machine3"
-        ];
-        darwin = [ "machine2" ];
-      };
-    };
-
   test_clan_check_simple_fail =
     let
       eval = clan {
@@ -261,37 +216,6 @@ in
       expected = 42;
     };
 
-  test_get_var_machine = {
-    expr = getPublicValue {
-      default = "test";
-      generator = "test-generator";
-      machine = "test-machine";
-      file = "test-file";
-      flake = ./vars-test-flake;
-    };
-    expected = "foo-machine";
-  };
-
-  test_get_var_shared = {
-    expr = getPublicValue {
-      default = "test";
-      generator = "test-generator";
-      file = "test-file";
-      flake = ./vars-test-flake;
-    };
-    expected = "foo-shared";
-  };
-
-  test_get_var_default = {
-    expr = getPublicValue {
-      default = "test-default";
-      generator = "test-generator-wrong";
-      file = "test-file";
-      flake = ./vars-test-flake;
-    };
-    expected = "test-default";
-  };
-
   test_clan_all_machines_laziness =
     let
       eval = clan {
@@ -309,63 +233,5 @@ in
       expected = [
         "machine1"
       ];
-    };
-
-  test_clan_darwin_wireguard_service =
-    let
-      eval = clan {
-        self = {
-          inputs = { };
-        };
-        directory = ./.;
-        meta.name = "test";
-        # Set nixpkgs.hostPlatform for each machine to allow deep evaluation
-        machines.nixos-peer.nixpkgs.hostPlatform = "x86_64-linux";
-        machines.darwin-peer.nixpkgs.hostPlatform = "aarch64-darwin";
-        machines.controller.nixpkgs.hostPlatform = "x86_64-linux";
-        inventory = {
-          machines.nixos-peer = { };
-          machines.darwin-peer = {
-            machineClass = "darwin";
-          };
-          machines.controller = { };
-          instances.wg-test = {
-            module.name = "wireguard";
-            roles.controller.machines.controller.settings.endpoint = "192.168.1.1";
-            roles.peer.machines.nixos-peer.settings.controller = "controller";
-            roles.peer.machines.darwin-peer.settings.controller = "controller";
-          };
-        };
-      };
-      darwinConfig = eval.config.darwinConfigurations.darwin-peer.config;
-      nixosConfig = eval.config.nixosConfigurations.nixos-peer.config;
-    in
-    {
-      expr = {
-        # Check machine configurations exist
-        nixos = builtins.attrNames eval.config.nixosConfigurations;
-        darwin = builtins.attrNames eval.config.darwinConfigurations;
-
-        # Check darwin wg-quick interface is configured (option exists)
-        darwinWgInterface = darwinConfig.networking.wg-quick.interfaces ? wg-test;
-
-        # Check darwin has extraHosts option defined
-        # We only check existence since evaluating the value requires vars to be generated
-        darwinHasExtraHostsOption = darwinConfig.clan.core.networking ? extraHosts;
-
-        # Check nixos wireguard interface is configured (option exists)
-        nixosWgInterface = nixosConfig.networking.wireguard.interfaces ? wg-test;
-      };
-      expected = {
-        nixos = [
-          "controller"
-          "nixos-peer"
-        ];
-        darwin = [ "darwin-peer" ];
-
-        darwinWgInterface = true;
-        darwinHasExtraHostsOption = true;
-        nixosWgInterface = true;
-      };
     };
 }

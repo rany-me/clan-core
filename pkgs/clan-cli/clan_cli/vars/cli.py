@@ -7,11 +7,9 @@ from clan_lib.docs import guides_url
 
 from .check import register_check_parser
 from .cp import register_cp_parser
-from .export_cmd import register_export_parser
 from .fix import register_fix_parser
 from .generate import register_generate_parser
 from .get import register_get_parser
-from .import_cmd import register_import_parser
 from .keygen import register_keygen_parser
 from .list import register_list_parser
 from .set import register_set_parser
@@ -84,7 +82,7 @@ Examples:
         epilog=(
             f"""
 Without a machine this subcommand lists every var of the clan as a tree,
-grouped into the scopes `shared`, `per-machine` and `per-export`.
+grouped into `shared` and `per-machine`.
 Each var shows whether it is secret or public, where it is deployed, and
 whether it is generated yet. No value is printed.
 The deploy state is declared in the module, it is not checked on the machine.
@@ -127,7 +125,7 @@ This subcommand allows getting a specific var for a specific machine.
 
 Examples:
 
-    $ clan vars get my-server zerotier/vpn-ip
+    $ clan vars get my-server wifi/ssid
     Will get the var for the specified machine.
 
 For more detailed information, visit: {help_hyperlink("vars", guides_url("guides/vars/vars-custom-generators"))}
@@ -146,7 +144,7 @@ This subcommand allows setting a specific var for a specific machine.
 
 Examples:
 
-    $ clan vars set my-server zerotier/vpn-ip
+    $ clan vars set my-server wifi/ssid
     Will set the var for the specified machine.
 
 For more detailed information, visit: {help_hyperlink("vars", guides_url("guides/vars/vars-custom-generators"))}
@@ -166,8 +164,8 @@ This requires a generator for the specified var to be present in both machines' 
 
 Examples:
 
-    $ clan vars cp old-server new-server borgbackup/borgbackup.repokey
-    Will copy the borgbackup repository key from old-server to new-server.
+    $ clan vars cp old-server new-server wifi/password
+    Will copy the Wi-Fi password from old-server to new-server.
 
 For more detailed information, visit: {help_hyperlink("vars", guides_url("guides/vars/vars-custom-generators"))}
         """
@@ -184,13 +182,12 @@ For more detailed information, visit: {help_hyperlink("vars", guides_url("guides
 This subcommand allows control of the generation of vars.
 Often this function will be invoked automatically on deploying machines,
 but there are situations the user may want to have more granular control,
-especially for the regeneration of certain services.
+especially for the regeneration of certain vars.
 
-A service is an included clan-module that implements vars generation functionality.
-For example the zerotier module will generate secret and public vars.
-In this case the public vars will be the resulting zerotier-ip of the machine.
-The secret variable will be the zerotier-identity-secret, which is used by zerotier
-to prove the machine has control of the zerotier-ip.
+For example an SSH host key generator will generate secret and public vars.
+In this case the public vars will be the host's public key.
+The secret variable will be the host's private key, which sshd uses
+to prove the identity of the machine.
 
 
 Examples:
@@ -201,11 +198,11 @@ Examples:
   $ clan vars generate [MACHINE]
   Will generate vars for the specified machine.
 
-  $ clan vars generate [MACHINE] --generator [SERVICE]
-  Will generate vars for the specified machine for the specified service.
+  $ clan vars generate [MACHINE] --generator [GENERATOR]
+  Will generate vars for the specified machine for the specified generator.
 
-  $ clan vars generate --generator [SERVICE] --regenerate
-  Will regenerate vars, if they are already generated for a specific service.
+  $ clan vars generate --generator [GENERATOR] --regenerate
+  Will regenerate vars, if they are already generated for a specific generator.
   This is especially useful for resetting certain passwords while leaving the rest
   of the vars for a machine in place.
 
@@ -223,10 +220,8 @@ For more detailed information, visit: {help_hyperlink("vars", guides_url("guides
             f"""
 This subcommand allows uploading secrets to remote machines.
 
-If using sops as a secret backend it will upload the private key to the machine.
-If using password store it uploads all the secrets you manage to the machine.
-
-The default backend is sops.
+It uploads the secrets that are needed during activation, and the age key of the
+machine if Clan manages it.
 
 Examples:
 
@@ -239,41 +234,3 @@ For more detailed information, visit: {help_hyperlink("secrets", guides_url("gui
         formatter_class=HelpFormatter,
     )
     register_upload_parser(parser_upload)
-
-    export_parser = subparser.add_parser(
-        "export",
-        help="export all vars to a folder",
-        epilog=(
-            """
-This subcommand exports all vars (public and secret) for all machines
-to a folder as unencrypted files. This can be used to migrate between
-secret backends.
-
-Examples:
-
-  $ clan vars export /tmp/vars-dump
-  Will export all vars to /tmp/vars-dump.
-        """
-        ),
-        formatter_class=HelpFormatter,
-    )
-    register_export_parser(export_parser)
-
-    import_parser = subparser.add_parser(
-        "import",
-        help="import vars from a folder",
-        epilog=(
-            """
-This subcommand imports vars from a folder previously created by
-'clan vars export'. It sets each var through the currently configured
-secret backend, enabling migration between backends.
-
-Examples:
-
-  $ clan vars import /tmp/vars-dump
-  Will import all vars from /tmp/vars-dump.
-        """
-        ),
-        formatter_class=HelpFormatter,
-    )
-    register_import_parser(import_parser)

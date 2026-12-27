@@ -16,18 +16,11 @@ from clan_lib.git import commit_files
 from clan_lib.nix import current_system, nix_config, nix_test_store
 from clan_lib.nix_selectors import (
     generator_final_script,
+    inventory_machines,
     inventory_relative_directory,
     secrets_age_plugins,
-    vars_age_secret_location,
     vars_generators_files,
     vars_generators_metadata,
-    vars_password_store_pass_command,
-    vars_password_store_secret_location,
-    vars_settings_age,
-    vars_settings_public_module,
-    vars_settings_recipients,
-    vars_settings_secret_module,
-    vars_sops_default_groups,
     vars_sops_secret_upload_dir,
 )
 from clan_lib.term_log import log_prefixed
@@ -42,46 +35,9 @@ if TYPE_CHECKING:
 
 from clan_lib.machines.machines import Machine
 
-from ._types import GeneratorId, PerExport, PerMachine, Placement, Shared
+from ._types import GeneratorId, PerMachine, Placement, Shared
 
 log = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class MachineFinalScript:
-    """Resolve finalScript via a machine's NixOS config."""
-
-    machine_name: str
-
-    def select(self, flake: "Flake", generator_name: str) -> str:
-        system = current_system()
-        return flake.select(
-            generator_final_script(system, self.machine_name, generator_name)
-        )
-
-    def precache_selector(self, generator_name: str) -> str:
-        system = current_system()
-        return generator_final_script(system, self.machine_name, generator_name)
-
-
-@dataclass(frozen=True)
-class ExportsFinalScript:
-    """Resolve finalScript via a machine's NixOS config."""
-
-    scope: str
-
-    def select(self, flake: "Flake", generator_name: str) -> str:
-        system = current_system()
-        return flake.select(
-            f"clanInternals.systems.{system}.exports.{self.scope}.generators.{generator_name}.finalScript"
-        )
-
-    def precache_selector(self, generator_name: str) -> str:
-        system = current_system()
-        return f"clanInternals.systems.{system}.exports.{self.scope}.generators.{generator_name}.finalScript"
-
-
-FinalScriptSource = MachineFinalScript | ExportsFinalScript
 
 
 def pretty_diff_objects(
@@ -166,18 +122,11 @@ def get_machine_selectors(machine_names: Iterable[str]) -> list[str]:
 
     return [
         secrets_age_plugins(),
+        inventory_machines(),
         inventory_relative_directory(),
         vars_generators_metadata(system, list(machine_names)),
         vars_generators_files(system, list(machine_names)),
-        vars_sops_default_groups(system, list(machine_names)),
-        vars_settings_public_module(system, list(machine_names)),
-        vars_settings_secret_module(system, list(machine_names)),
         vars_sops_secret_upload_dir(system, list(machine_names)),
-        vars_password_store_pass_command(system, list(machine_names)),
-        vars_password_store_secret_location(system, list(machine_names)),
-        vars_settings_recipients(),
-        vars_settings_age(),
-        vars_age_secret_location(system, list(machine_names)),
     ]
 
 
@@ -354,7 +303,6 @@ def get_machine_generators(
                 dependency_map=dependency_map,
                 validation_hash=gen_data.get("validationHash"),
                 prompts=prompts,
-                _final_script_source=MachineFinalScript(machine_name=machine_name),
                 _flake=flake,
                 _public_store=pub_store,
                 _secret_store=sec_store,
@@ -404,7 +352,6 @@ class Generator:
 
     validation_hash: str | None = None
 
-    _final_script_source: FinalScriptSource | None = None
     _flake: "Flake | None" = None
     _public_store: "StoreBase | None" = None
     _secret_store: "StoreBase | None" = None
@@ -520,15 +467,16 @@ class Generator:
 
         return result
 
+    def final_script_selector(self) -> str:
+        # A shared generator is the same on every machine that has it
+        return generator_final_script(current_system(), self.machines[0], self.name)
+
     def final_script(self) -> Path:
         if self._flake is None:
             msg = "Flake cannot be None"
             raise ClanError(msg)
-        if self._final_script_source is None:
-            msg = "FinalScriptSource must be set to resolve final script"
-            raise ClanError(msg)
 
-        output = Path(self._final_script_source.select(self._flake, self.name))
+        output = Path(self._flake.select(self.final_script_selector()))
         if tmp_store := nix_test_store():
             output = tmp_store.joinpath(*output.parts[1:])
         return output
@@ -623,14 +571,12 @@ class Generator:
 
     def execute(
         self,
-        closure: Sequence["Generator"],
         prompt_values: dict[str, str] | None = None,
         no_sandbox: bool = False,
     ) -> None:
         """Execute this generator to produce its output files.
 
         Args:
-            closure: List of all available Generators, that can be referenced for example in dependencies
             prompt_values: Optional dictionary of prompt values. If not provided, prompts will be asked interactively.
             no_sandbox: Whether to disable sandboxing when executing the generator
 
@@ -647,14 +593,9 @@ class Generator:
             prompt_values = self.ask_prompts()
 
         # build temporary file tree of dependencies
-        decrypted_dependencies = {}
-        match self.key.placement:
-            case PerMachine(_) | Shared():
-                decrypted_dependencies = self.decrypt_dependencies(
-                    get_machine_generators(self.machines, self._flake)
-                )
-            case PerExport(_):
-                decrypted_dependencies = self.decrypt_dependencies(closure)
+        decrypted_dependencies = self.decrypt_dependencies(
+            get_machine_generators(self.machines, self._flake)
+        )
 
         def get_prompt_value(prompt_name: str) -> str:
             try:

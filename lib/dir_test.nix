@@ -24,11 +24,10 @@ let
             clanModule = mock-core.modules.clan.default;
             # ---
             defaultNixpkgs = throw "Should not depend on nixos";
-            defaultDarwin = throw "Should not depend on darwin";
           };
 
           # Override clanLib.fs for unit-testing against a virtual filesystem
-          fs = import ./clanTest/virtual-fs.nix { inherit lib; } {
+          fs = import ./virtual-fs.nix { inherit lib; } {
             inherit rootPath virtual_fs;
             # Example of a passthru
             # passthru = [
@@ -66,24 +65,11 @@ in
           };
     in
     {
-      inherit vclan;
-      expr = {
-        machines = lib.attrNames vclan.config.inventory.machines;
-        definedInMachinesDir = map (
-          p: lib.hasInfix "/machines/" p
-        ) vclan.options.inventory.valueMeta.configuration.options.machines.files;
-      };
-      expected = {
-        machines = [
-          "bar-machine"
-          "foo-machine"
-        ];
-        definedInMachinesDir = [
-          true # /machines/foo-machine
-          true # /machines/bar-machine
-          false # <clan-core>/module.nix defines "machines" without members
-        ];
-      };
+      expr = lib.attrNames vclan.config.inventory.machines;
+      expected = [
+        "bar-machine"
+        "foo-machine"
+      ];
     };
 
   # Could probably be unified with the previous test

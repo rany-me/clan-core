@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING
 from clan_lib.errors import ClanError
 from clan_lib.flake.flake import Flake
 from clan_lib.machines.machines import Machine
-from clan_lib.vars.secret_modules import sops
 
 if TYPE_CHECKING:
     from .generator import Var
@@ -86,8 +85,7 @@ def vars_status(
                     )
                     missing_secret_vars.append(file)
                 if (
-                    isinstance(machine.secret_vars_store, sops.SecretStore)
-                    and generator.share
+                    generator.share
                     and file.deploy
                     and file.exists
                     and not machine.secret_vars_store.machine_has_access(

@@ -4,13 +4,14 @@ This guide walks you through setting up a Clan development environment from scra
 
 Clan supports development on Linux and macOS.
 
-:::admonition[How changes get tested]{type=note}
-GitHub Actions only checks file sizes on pull requests. Run `nix fmt` and the checks relevant to your change locally before you push.
-:::
+> [!NOTE]
+> **How changes get tested**
+>
+> GitHub Actions only checks file sizes on pull requests. Run `nix fmt` and the checks relevant to your change locally before you push.
 
 ## 1. Install Nix and direnv
 
-If you do not have them yet, follow [Install Nix and direnv](/docs/getting-started/install-nix) and come back here once `nix --version` works and direnv is hooked into your shell.
+If you do not have them yet, install [Nix](https://nixos.org/download/) and [direnv](https://direnv.net/docs/installation.html). Continue once `nix --version` works and direnv is hooked into your shell.
 
 ## 2. Fork and clone clan-core
 
@@ -51,9 +52,11 @@ This installs a git hook that runs `nix fmt` and the lint checks on staged files
 nix fmt
 ```
 
+See [Testing](testing.md) for the checks and [Debugging](debugging.md) for the CLI.
+
 ## Working on documentation
 
-Documentation changes have their own workflow. The source lives in `docs/src/` and the dev server lives in `pkgs/clan-site`. See [Writing Documentation](/docs/guides/contributing/writing-documentation) for how to preview your changes with hot reload, register new pages in the navigation, and follow the [style guide](/docs/guides/contributing/styleguide).
+The documentation is plain Markdown in `docs/src/`, meant to be read on GitHub. Link to other pages with relative paths.
 
 ## Overriding related projects for local development
 
@@ -96,7 +99,3 @@ A few conventions that reviewers will flag if you miss them:
 - New module names are kebab-case.
 - `vars` definitions are kebab-case wherever the surrounding code allows it.
 - CLI help strings start with a capital letter and do not end in a period.
-
-## Documentation style
-
-When you write or edit docs, follow the [style guide](/docs/guides/contributing/styleguide). It covers admonition syntax, code block highlighting, capitalisation, and the writing principles Clan's docs are built around.

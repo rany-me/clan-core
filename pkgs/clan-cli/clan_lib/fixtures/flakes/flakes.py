@@ -1,14 +1,12 @@
 import json
 import shutil
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from clan_lib.clan.create import CreateOptions, create_clan
+from clan_lib.cmd import RunOpts, run
 from clan_lib.flake.flake import Flake
-from clan_lib.nix_models.typing import ClanInput, InventoryMetaOutput
 
 
 @pytest.fixture(scope="session")
@@ -40,43 +38,23 @@ def offline_template(tmp_path_factory: Any, offline_session_flake_hook: Any) -> 
 
 
 @pytest.fixture
-def patch_clan_template(monkeypatch: Any, offline_template: Path) -> None:
-    @contextmanager
-    def fake_clan_template(
-        _flake: Flake,
-        template_ident: str,  # noqa: ARG001
-        dst_dir: Path,
-        post_process: Callable[[Path], None] | None = None,  # noqa: ARG001
-    ) -> Iterator[Path]:
-        # Just yield static destination directory without any processing
-        shutil.copytree(offline_template, dst_dir, dirs_exist_ok=True, symlinks=True)
-        yield dst_dir
-
-    monkeypatch.setattr("clan_lib.clan.create.clan_template", fake_clan_template)
-
-
-@pytest.fixture
 def clan_flake(
     tmp_path: Path,
-    patch_clan_template: Any,  # noqa: ARG001
-) -> Callable[[ClanInput | None, str | None], Flake]:
+    offline_template: Path,
+) -> Callable[..., Flake]:
     def factory(
-        clan: ClanInput | None = None,
+        clan: dict[str, Any] | None = None,
         raw: str | None = None,
-        mutable_inventory_json: str | None = None,
     ) -> Flake:
-        # TODO: Make more options configurable
         if clan is None and raw is None:
             msg = "Either 'clan' or 'raw' must be provided to create a Flake."
             raise ValueError(msg)
 
         dest = tmp_path / "my-clan"
-        opts = CreateOptions(
-            dest,
-            template="minimal",  # Has no effect, since we patch the clan_template
-            update_clan=False,  # Takes ~6 seconds, generate a static lockfile per session.
-        )
-        create_clan(opts)
+        # Has a lock file, which would take ~6 seconds to generate
+        shutil.copytree(offline_template, dest, symlinks=True)
+        run(["git", "init"], RunOpts(cwd=dest))
+        run(["git", "add", "."], RunOpts(cwd=dest))
 
         if clan is not None:
             with (dest / "clan.json").open("w") as f:
@@ -86,35 +64,6 @@ def clan_flake(
             with (dest / "clan.nix").open("w") as f:
                 f.write(raw)
 
-        if mutable_inventory_json is not None:
-            with (dest / "inventory.json").open("w") as f:
-                f.write(json.dumps(mutable_inventory_json))
-
         return Flake(str(dest))
 
     return factory
-
-
-@pytest.fixture
-def patch_get_clan_details(
-    monkeypatch: pytest.MonkeyPatch,
-) -> Callable[[Flake], InventoryMetaOutput]:
-    """Patch clan_lib.clan.create.get_clan_details
-
-    This patching is required for create_clan, because after the flake has been
-    create, it won't have a lock file, but get_clan_details needs to evaluate the
-    flake which requires generating the lock file. This can break tests which
-    run in the sandbox and it doesn't allow such generation.
-    """
-
-    def get_clan_details(_flake: Flake) -> InventoryMetaOutput:
-        return {
-            "description": "",
-            "domain": "",
-            "name": "test-flake",
-            "icon": "",
-            "tld": "",
-        }
-
-    monkeypatch.setattr("clan_lib.clan.create.get_clan_details", get_clan_details)
-    return get_clan_details

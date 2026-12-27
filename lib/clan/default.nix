@@ -4,55 +4,31 @@
   lib,
   clanLib,
   defaultNixpkgs,
-  defaultDarwin,
   clanModule,
 }:
 /**
-  Function that takes clan options as function arguments.
+  Evaluate a clan.
 
-  It behaves equivalent to:
+  Takes the options of the 'clan' module as function arguments. 'self', a reference
+  to the current flake, is required.
 
-  ```nix
-  {
-    imports = [
-      clan-core.modules.clan.default
-      args
-    ];
-  }
-  ```
-
-  Arguments:
-
-  - self: Reference to the current flake. This is required be passed.
-  - ...: All other arguments - Which are options as of the 'clan.*' module
-
-  Returns:
-  The clan configuration.
+  Returns the evaluated module: the flake outputs are in its 'config'.
 */
 {
-  self ? lib.warn "Argument: 'self' must be set" null, # Reference to the current flake
+  self ? lib.warn "Argument: 'self' must be set" null,
   ...
 }@m:
 let
-  nixpkgs = self.inputs.nixpkgs or defaultNixpkgs;
-  nix-darwin = self.inputs.nix-darwin or defaultDarwin;
-  configuration = (
-    lib.evalModules {
-      class = "clan";
-      specialArgs = {
-        inherit
-          self
-          ;
-        inherit
-          nixpkgs
-          nix-darwin
-          ;
-      };
-      modules = [
-        clanModule
-        m
-      ];
-    }
-  );
+  configuration = lib.evalModules {
+    class = "clan";
+    specialArgs = {
+      inherit self;
+      nixpkgs = self.inputs.nixpkgs or defaultNixpkgs;
+    };
+    modules = [
+      clanModule
+      m
+    ];
+  };
 in
 clanLib.checkConfig configuration.config.checks configuration

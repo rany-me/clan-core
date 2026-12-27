@@ -9,9 +9,7 @@
       ...
     }:
     let
-      sizelintExcludes = [
-        "pkgs/clan-site/pnpm-lock.yaml"
-      ];
+      sizelintExcludes = [ ];
     in
     {
       treefmt.projectRootFile = "LICENSE.md";
@@ -53,7 +51,6 @@
         {
           command = lib.getExe wrapper;
           includes = [
-            "clanServices/**/*.nix"
             "nixosModules/**/*.nix"
           ];
           excludes = [
@@ -105,26 +102,10 @@
         "checks/assets/ssh/privkey"
         "checks/assets/ssh/pubkey"
         "checks/installation/assets/ssh/pubkey"
-        "checks/secrets/clan-secrets"
-        "checks/secrets/sops/groups/group/machines/machine"
-        "pkgs/clan-cli/clan_cli/tests/data/gnupg.conf"
-        "pkgs/clan-cli/clan_cli/tests/data/password-store/.gpg-id"
         "pkgs/clan-cli/clan_cli/tests/data/ssh_host_ed25519_key"
         "pkgs/clan-cli/clan_cli/tests/data/sshd_config"
-        "clanServices/hello-world/default.nix"
-        "sops/secrets/test-backup-age.key/secret"
-        "pkgs/clan-cli/clan_lib/nix_models/typing.py"
-        # Clan site does its own fmt checking while linting
-        # because of the difficult of supporting prettier plugins
-        "pkgs/clan-site/*"
       ];
-      treefmt.settings.formatter.ruff-format.includes = [
-        "*/bin/clan"
-        "*/bin/clan-config"
-      ];
-      treefmt.settings.formatter.ruff-format.excludes = [
-        "*/clan_lib/nix_models/*"
-      ];
+      treefmt.settings.formatter.ruff-format.includes = [ "*/bin/clan" ];
       treefmt.settings.formatter.shellcheck.includes = [
         "scripts/pre-commit"
       ];

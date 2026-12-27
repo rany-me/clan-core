@@ -1,48 +1,22 @@
 import contextlib
 from collections.abc import Callable
-from typing import TYPE_CHECKING
 
 import pytest
 
 from clan_lib import nix_selectors
 from clan_lib.errors import ClanError
 from clan_lib.flake import Flake
-from clan_lib.machines.actions import list_machines
 from clan_lib.nix import nix_config
-
-if TYPE_CHECKING:
-    from clan_lib.nix_models.typing import (
-        ClanInput,
-    )
 
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
 def test_known_selectors_exist(clan_flake: Callable[..., Flake]) -> None:
     """Test that every selector"""
-    clan_config: ClanInput = {
-        "inventory": {
-            "meta": {"name": "test-clan"},
-            "machines": {
-                "jon": {},
-                "sara": {"machineClass": "darwin"},
-            },
-        }
-    }
-
     raw_clan = r"""
     let
         generator = {
             files.password.deploy = false;
-
-            prompts.password.display = {
-            group = "User";
-            label = "Password";
-            required = false;
-            helperText = ''
-                Your password will be encrypted and stored securely using the secret store you've configured.
-            '';
-            };
 
             prompts.password.type = "hidden";
             prompts.password.persist = true;
@@ -61,15 +35,15 @@ def test_known_selectors_exist(clan_flake: Callable[..., Flake]) -> None:
             clan.core.vars.generators.testgen = generator;
         };
         machines.sara = {
-            system.stateVersion = 5;
-            nixpkgs.hostPlatform = "aarch64-darwin";
+            system.stateVersion = "25.11";
+            nixpkgs.hostPlatform = "aarch64-linux";
             clan.core.vars.generators.testgen = generator;
         };
     }
     """
 
-    flake = clan_flake(clan_config, raw_clan)
-    machines = list_machines(flake)
+    flake = clan_flake(raw=raw_clan)
+    machines = flake.list_machines()
     assert list(machines.keys()) == ["jon", "sara"]
 
     config = nix_config()
@@ -82,15 +56,7 @@ def test_known_selectors_exist(clan_flake: Callable[..., Flake]) -> None:
     selectors: list[tuple[str, str]] = [
         (fn.__name__, fn()) for fn in nix_selectors.STATIC_SELECTORS
     ]
-    selectors += [
-        (fn.__name__, fn("Y2xhbi1jaW9yZS1uZXZlci1kZXBlbmQtb24tbWU", "*"))
-        for fn in nix_selectors.MODULE_SELECTORS
-    ]
     for machine_name in machines:
-        selectors += [
-            (fn.__name__, fn(system, machine_name))
-            for fn in nix_selectors.MACHINE_SELECTORS
-        ]
         selectors += [
             (fn.__name__, fn(system, machine_name, generator_name))
             for fn in nix_selectors.GENERATOR_SELECTORS

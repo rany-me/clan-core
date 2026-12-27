@@ -1,90 +1,11 @@
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from clan_lib.errors import ClanError
-from clan_lib.flake import Flake
-from clan_lib.machines.build import BuildOptions, build_machine
-from clan_lib.machines.machines import Machine
 
-from clan_cli.machines.build import get_machines_for_build
 from clan_cli.tests.fixtures_flakes import FlakeForTest
 from clan_cli.tests.helpers import cli
-
-
-@pytest.mark.parametrize(
-    ("test_flake_with_core", "explicit_names", "filter_tags", "expected_names"),
-    [
-        (
-            {
-                "inventory_expr": r"""{
-                    machines.jon = { tags = [ "foo" "bar" ]; };
-                    machines.sara = { tags = [ "foo" "baz" ]; };
-                }""",
-            },
-            ["jon"],
-            [],
-            ["jon"],
-        ),
-        (
-            {
-                "inventory_expr": r"""{
-                    machines.jon = { tags = [ "foo" "bar" ]; };
-                    machines.sara = { tags = [ "foo" "baz" ]; };
-                }""",
-            },
-            [],
-            [],
-            ["jon", "sara", "vm1", "vm2"],
-        ),
-        (
-            {
-                "inventory_expr": r"""{
-                    machines.jon = { tags = [ "foo" "bar" ]; };
-                    machines.sara = { tags = [ "foo" "baz" ]; };
-                }""",
-            },
-            [],
-            ["foo"],
-            ["jon", "sara"],
-        ),
-    ],
-    indirect=["test_flake_with_core"],
-)
-@pytest.mark.broken_on_darwin
-@pytest.mark.with_core
-def test_get_machines_for_build(
-    test_flake_with_core: FlakeForTest,
-    explicit_names: list[str],
-    filter_tags: list[str],
-    expected_names: list[str],
-) -> None:
-    """Test building machines with various filters (by name, all machines, by tags)."""
-    selected_for_build = get_machines_for_build(
-        Flake(str(test_flake_with_core.path)),
-        explicit_names=explicit_names,
-        filter_tags=filter_tags,
-    )
-    names = [m.name for m in selected_for_build]
-
-    assert sorted(names) == sorted(expected_names)
-
-
-@pytest.mark.broken_on_darwin
-@pytest.mark.with_core
-def test_get_machines_for_build_nonexistent_machine(
-    test_flake_with_core: FlakeForTest,
-) -> None:
-    """Test that building nonexistent machine raises error with helpful message."""
-    with pytest.raises(ClanError) as exc_info:
-        get_machines_for_build(
-            Flake(str(test_flake_with_core.path)),
-            explicit_names=["nonexistent-machine"],
-            filter_tags=[],
-        )
-
-    error_message = str(exc_info.value)
-    assert "nonexistent-machine" in error_message
-    assert "not found" in error_message.lower()
 
 
 def test_build_command_no_flake(
@@ -98,36 +19,38 @@ def test_build_command_no_flake(
         cli.run(["machines", "build", "machine1"])
 
 
-@pytest.mark.parametrize(
-    "test_flake_with_core",
-    [
-        {
-            # 'jon' is added only via the inventory with no per-machine NixOS
-            # module, so it inherits no nixpkgs.hostPlatform — this reproduces
-            # the installer-style failure mode.
-            "inventory_expr": r"""{
-                machines.jon = {};
-            }""",
-        },
-    ],
-    indirect=["test_flake_with_core"],
-)
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
-def test_build_machine_without_hostplatform_raises_friendly_error(
+@pytest.mark.parametrize(
+    ("names", "expected"), [([], ["vm1", "vm2"]), (["vm2"], ["vm2"])]
+)
+def test_build_command_selects_machines(
     test_flake_with_core: FlakeForTest,
+    names: list[str],
+    expected: list[str],
 ) -> None:
-    """Rewrite the missing-hostPlatform build error into a friendly hint.
+    with (
+        patch("clan_cli.machines.build.run_generators"),
+        patch("clan_cli.machines.build.build_machine", return_value="/out") as build,
+    ):
+        cli.run(
+            ["machines", "build", "--flake", str(test_flake_with_core.path), *names]
+        )
 
-    Points the user at --system as the recovery.
-    """
-    flake = Flake(str(test_flake_with_core.path))
-    machine = Machine(name="jon", flake=flake)
+    built = [call.kwargs["machine"].name for call in build.call_args_list]
+    assert sorted(built) == expected
 
-    with pytest.raises(ClanError) as exc_info:
-        build_machine(machine, BuildOptions(no_link=True))
 
-    msg = str(exc_info.value)
-    assert "nixpkgs.hostPlatform" in msg
-    assert "--system" in msg
-    assert "jon" in msg
+@pytest.mark.broken_on_darwin
+@pytest.mark.with_core
+def test_build_command_nonexistent_machine(test_flake_with_core: FlakeForTest) -> None:
+    with pytest.raises(ClanError, match=r"'nonexistent-machine' not found"):
+        cli.run(
+            [
+                "machines",
+                "build",
+                "--flake",
+                str(test_flake_with_core.path),
+                "nonexistent-machine",
+            ]
+        )

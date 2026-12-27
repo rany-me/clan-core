@@ -1,9 +1,6 @@
 {
   # callPackage args
-  gnupg,
-  passage,
   installShellFiles,
-  pass,
   jq,
   lib,
   nix,
@@ -17,9 +14,6 @@
   nixpkgs,
   pythonRuntime,
   setupNixInNix,
-  templateDerivation,
-  zerotierone,
-  diskoInput,
   ...
 }@args:
 let
@@ -68,9 +62,6 @@ let
   bundledRuntimeDependencies = lib.attrValues bundledRuntimeDependenciesMap;
 
   testDependencies = testRuntimeDependencies ++ [
-    gnupg
-    pass
-    passage
     stdenv.cc # Compiler used for certain native extensions
     (pythonRuntime.withPackages pyTestDeps)
   ];
@@ -87,17 +78,12 @@ let
         cp -r ${source} $out
         chmod -R +w $out
 
-        # docs.py reads the docs version from this file (see clan_lib/docs.py)
-        cp ${../../VERSION} $out/clan_lib/VERSION
-
         # In cases where the devshell created this file, this will already exist
         rm -f $out/clan_lib/runtime-deps
 
         substituteInPlace $out/clan_lib/flake/flake.py \
           --replace-fail '@select_hash@' "$(jq -r '.nodes."nix-select".locked.narHash' ${../../flake.lock})"
         ln -sf ${runtimeDepsFlake} $out/clan_lib/runtime-deps
-        cp -r ${../../templates} $out/clan_lib/clan_core_templates
-        chmod -R +w $out/clan_lib/clan_core_templates
       '';
 
   sourceWithoutTests = cliSource (
@@ -124,7 +110,6 @@ let
   # Create a single runtime flake that bundles all dependencies for clan-cli
   # This flake includes:
   # - nixpkgs: for nix-shell package dependencies (via --inputs-from)
-  # - disko: for disk partitioning during flash operations
   # - nix-select: for efficient attribute selection from flakes
   # Having one flake with a locked flake.lock ensures offline reproducibility
   # and reduces store size compared to separate flakes
@@ -141,15 +126,10 @@ let
 
           inputs = {
             nixpkgs.url = "path://${nixpkgs}";
-            disko.url = "path://${diskoInput}";
-            disko.inputs.nixpkgs.follows = "nixpkgs";
             nix-select.url = "path://${nix-select}";
           };
 
-          outputs = { disko, ... }: {
-            # Re-export disko packages so they can be accessed without fetching disko's nixpkgs
-            inherit (disko) packages;
-          };
+          outputs = _: { };
         }
         EOF
         # Symlink sources for direct access
@@ -199,11 +179,6 @@ pythonRuntime.pkgs.buildPythonApplication {
       runCommand "clan-pytest-without-core"
         {
           nativeBuildInputs = testDependencies;
-          closureInfo = pkgs.closureInfo {
-            rootPaths = [
-              templateDerivation
-            ];
-          };
         }
         ''
           set -euo pipefail
@@ -243,10 +218,6 @@ pythonRuntime.pkgs.buildPythonApplication {
             rootPaths =
               # Not available on darwin
               (lib.optionals (!pkgs.stdenv.hostPlatform.isDarwin) [
-                # needed by flash list tests
-                pkgs.kbd.out
-                pkgs.glibcLocales
-
                 # REMOVEME: once we drop support for 25.11
                 (if pkgs ? chroot-realpath then pkgs.chroot-realpath else pkgs.nixos-init)
 
@@ -268,7 +239,6 @@ pythonRuntime.pkgs.buildPythonApplication {
                 (pkgs.closureInfo { rootPaths = [ ]; }).drvPath
               ])
               ++ [
-                templateDerivation
                 runtimeDepsFlake
                 pkgs.bash
                 pkgs.coreutils
@@ -277,17 +247,7 @@ pythonRuntime.pkgs.buildPythonApplication {
                 pkgs.stdenvNoCC
                 pkgs.openssh
                 pkgs.shellcheck-minimal
-                pkgs.mkpasswd
-                pkgs.xkcdpass
-                # needed by p2p-ssh-iroh (iroh-ssh) clan service vars generator
-                pkgs.dumbpipe
-                pkgs.pass
-                pkgs.passage
-                zerotierone
-                # needed by vars generate tests
-                (pkgs.callPackage ../../clanServices/zerotier/pkgs/zerotierone { includeController = true; })
                 nix-select
-                (pkgs.callPackage ../../clanServices/zerotier/pkgs/zerotier-tools { })
 
                 # Build dependencies for impure tests
                 pkgs.buildPackages.lndir
@@ -352,8 +312,6 @@ pythonRuntime.pkgs.buildPythonApplication {
   # leading to a different NAR hash and copying it here would also lead to `patchShebangs`
   # changing the contents
   postInstall = ''
-    cp -arf clan_lib/clan_core_templates/* $out/${pythonRuntime.sitePackages}/clan_lib/clan_core_templates
-
     cp -r ${runtimeDepsFlake} $out/${pythonRuntime.sitePackages}/clan_lib/runtime-deps
     installShellCompletion --bash --name clan \
       <(${pythonRuntimeWithDeps.pkgs.argcomplete}/bin/register-python-argcomplete --shell bash clan)
@@ -364,7 +322,6 @@ pythonRuntime.pkgs.buildPythonApplication {
   '';
 
   # Clean up after the package to avoid leaking python packages into a devshell
-  # TODO: factor separate cli / API packages
   postFixup = ''
     rm $out/nix-support/propagated-build-inputs
   '';

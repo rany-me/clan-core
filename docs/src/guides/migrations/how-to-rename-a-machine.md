@@ -1,10 +1,11 @@
 # How to Rename a Clan Machine
 
-:::admonition[You probably shouldn't do this]{type=warning}
-Machine names are **immutable by design**. Once a name hits your infrastructure, it becomes deeply embedded in secrets, vars, service references, and other machines' configs. Best practice in DevOps is to burn a name. If you decommission a machine, retire the name with it and pick a fresh one for its replacement.
-
-If you still need to deeply rename a machine, the steps below will get you there.
-:::
+> [!WARNING]
+> **You probably shouldn't do this**
+>
+> Machine names are **immutable by design**. Once a name hits your infrastructure, it becomes deeply embedded in secrets, vars, service references, and other machines' configs. Best practice in DevOps is to burn a name. If you decommission a machine, retire the name with it and pick a fresh one for its replacement.
+>
+> If you still need to deeply rename a machine, the steps below will get you there.
 
 Renaming `oldbox` to `newbox`.
 
@@ -14,9 +15,9 @@ Renaming `oldbox` to `newbox`.
 |-------|------|
 | Machine directory | `machines/<name>/` |
 | Vars | `vars/per-machine/<name>/` |
-| Inventory | `flake.nix`, `inventory.machines`, `inventory.instances` |
+| Inventory | `clan.nix`, `inventory.machines`, and `inventory.json` |
 | Other machines | `.nix` files that mention this machine by name |
-| Secrets | `sops/` directories and symlinks, passage, etc. |
+| Secrets | `sops/` directories and symlinks |
 
 ## 1. Grep first
 
@@ -38,7 +39,9 @@ The `-T` flag prevents `mv` from putting `oldbox` inside an existing `newbox` di
 
 ## 3. Rename the vars and sops directories
 
-```bash [rename.sh] {1-2}
+`rename.sh`:
+
+```bash
 OLDNAME=nas
 NEWNAME=bob
 
@@ -64,25 +67,6 @@ find vars/ -type l -lname "*machines/$OLDNAME*" | while read link; do
 done
 ```
 
-If you are using `password-store` instead of sops do this
-
-```bash
-OLDNAME=oldbox
-NEWNAME=newbox
-
-mv -T vars/per-machine/$OLDNAME vars/per-machine/$NEWNAME
-
-for d in sops/secrets/$OLDNAME-*; do
-    mv -T "$d" "${d/$OLDNAME-/$NEWNAME-}"
-done
-
-# If you use 'pass'
-pass mv machines/oldbox machines/newbox
-
-# If you use 'passage'
-passage mv machines/oldbox machines/newbox
-```
-
 ## 4. Update the machine's own config
 
 In `machines/newbox/configuration.nix`:
@@ -92,31 +76,14 @@ In `machines/newbox/configuration.nix`:
 +  networking.hostName = "newbox";
 ```
 
-If you set `targetHost`:
-
-```diff
--  clan.core.networking.targetHost = "root@oldbox";
-+  clan.core.networking.targetHost = "root@newbox";
-```
-
 ## 5. Update the inventory
 
-Rename the machine key and fix service role assignments in `flake.nix`:
+Rename the machine in `clan.nix`, and in `inventory.json` if it is listed there:
 
 ```diff
- inventory = {
-   machines = {
--    oldbox.tags = [ "server" ];
-+    newbox.tags = [ "server" ];
-   };
-   instances = {
-     some-service = {
-       roles.server.machines = {
--        oldbox = {};
-+        newbox = {};
-       };
-     };
-   };
+ inventory.machines = {
+-  oldbox.deploy.targetHost = "root@oldbox";
++  newbox.deploy.targetHost = "root@newbox";
  };
 ```
 
@@ -131,7 +98,7 @@ Check nothing is left:
 grep -rn "oldbox" --include="*.nix" --include="*.json" . | grep -v '.git/'
 ```
 
-## 8. Stage and check
+## 7. Stage and check
 
 ```bash
 git add --all
@@ -143,7 +110,7 @@ clan machines list
 
 Verify `newbox` appears and `oldbox` does not.
 
-## 9. Regenerate vars
+## 8. Regenerate vars
 
 After renaming, vars may be out of date. Regenerate them for your entire clan:
 
@@ -157,11 +124,12 @@ Or, if you prefer to limit the scope, regenerate only for the affected machines:
 clan vars generate newbox --regenerate
 ```
 
-:::admonition[Why regenerate?]{type=info}
-Vars (secrets, keys, tokens) may contain references to the old machine name or may have been generated in a context that assumed the old name. Regenerating ensures everything is consistent with the new name.
-:::
+> [!NOTE]
+> **Why regenerate?**
+>
+> Vars (secrets, keys, tokens) may contain references to the old machine name or may have been generated in a context that assumed the old name. Regenerating ensures everything is consistent with the new name.
 
-## 10. Final verification
+## 9. Final verification
 
 ```bash
 clan vars list newbox

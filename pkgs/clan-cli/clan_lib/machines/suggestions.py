@@ -1,5 +1,6 @@
 from clan_lib.errors import ClanError
 from clan_lib.flake import Flake
+from clan_lib.machines.inventory import list_machines
 
 
 def _levenshtein_distance(s1: str, s2: str) -> int:
@@ -41,13 +42,6 @@ def _suggest_similar_names(
     return [candidate for candidate, _ in distances[:max_suggestions]]
 
 
-def get_available_machines(flake: Flake) -> list[str]:
-    from clan_lib.machines.list import list_machines  # noqa: PLC0415
-
-    machines = list_machines(flake)
-    return list(machines.keys())
-
-
 def validate_machine_names(machine_names: list[str], flake: Flake) -> list[str]:
     """Returns a list of valid machine names
     that are guaranteed to exist in the referenced clan
@@ -55,7 +49,7 @@ def validate_machine_names(machine_names: list[str], flake: Flake) -> list[str]:
     if not machine_names:
         return []
 
-    available_machines = get_available_machines(flake)
+    available_machines = list(list_machines(flake))
     invalid_machines = [
         name for name in machine_names if name not in available_machines
     ]

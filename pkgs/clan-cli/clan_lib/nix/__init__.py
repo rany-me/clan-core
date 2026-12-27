@@ -40,18 +40,6 @@ def nix_command(flags: list[str], *, local: bool = True) -> list[str]:
     return args
 
 
-def nix_flake_show(flake_url: str | Path) -> list[str]:
-    return nix_command(
-        [
-            "flake",
-            "show",
-            "--json",
-            *(["--show-trace"] if log.isEnabledFor(logging.DEBUG) else []),
-            str(flake_url),
-        ],
-    )
-
-
 def nix_build(
     flags: list[str],
     gcroot: Path | None = None,

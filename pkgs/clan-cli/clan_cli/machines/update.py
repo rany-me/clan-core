@@ -2,7 +2,6 @@ import argparse
 import logging
 import os
 import sys
-from functools import partial
 from typing import TYPE_CHECKING, get_args
 
 from clan_lib.async_run import AsyncContext, AsyncOpts, AsyncRuntime
@@ -10,17 +9,9 @@ from clan_lib.docs import guides_url
 from clan_lib.errors import ClanError
 from clan_lib.flake import require_flake
 from clan_lib.flake.flake import Flake
-from clan_lib.machines.actions import ListOptions, MachineFilter, list_machines
-from clan_lib.machines.list import instantiate_inventory_to_machines
 from clan_lib.machines.machines import Machine
 from clan_lib.machines.suggestions import validate_machine_names
 from clan_lib.machines.update import run_machine_update
-from clan_lib.network.network import get_best_remote
-from clan_lib.nix import nix_config
-from clan_lib.nix_selectors import (
-    deployment_require_explicit_update,
-)
-from clan_lib.persist.migrations import run_inventory_migrations
 from clan_lib.ssh.host_key import HostKeyCheck
 from clan_lib.ssh.localhost import LocalHost
 from clan_lib.ssh.remote import Remote
@@ -31,7 +22,6 @@ from clan_cli.completions import (
     add_dynamic_completer,
     complete_build_host,
     complete_machines,
-    complete_tags,
 )
 from clan_cli.hyperlink import help_hyperlink
 
@@ -41,21 +31,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
-def _remote_from_cli_override(
-    machine: Machine,
-    address: str,
-    host_key_check: HostKeyCheck,
-) -> Remote:
-    return Remote.from_ssh_uri(
-        machine_name=machine.name,
-        address=address,
-    ).override(
-        host_key_check=host_key_check,
-        forward_agent=machine.get_forward_agent(),
-    )
-
-
-def run_update_with_network(
+def run_update(
     machine: Machine,
     build_host: Remote | LocalHost | None,
     upload_inputs: bool,
@@ -63,122 +39,36 @@ def run_update_with_network(
     target_host_override: str | None = None,
     specialisation: str | None = None,
 ) -> None:
-    """Run machine update with proper network context handling.
-
-    If target_host_override is provided, use it directly.
-    Otherwise, use get_best_remote to establish network connection.
-    """
-    if machine._class_ == "darwin" and specialisation:
-        msg = f"--specialisation is not supported for darwin machine {machine.name}"
-        raise ClanError(msg)
-
+    """Update a machine, at `target_host_override` if given."""
     if target_host_override:
-        # Direct connection without network context
-        target_host = _remote_from_cli_override(
-            machine=machine,
-            address=target_host_override,
-            host_key_check=host_key_check,
-        )
-        run_machine_update(
-            machine=machine,
-            target_host=target_host,
-            build_host=build_host,
-            upload_inputs=upload_inputs,
-            specialisation=specialisation,
-        )
+        target_host = machine.remote(target_host_override)
     else:
-        # Use network context
-        with get_best_remote(machine) as remote:
-            target_host = remote.override(host_key_check=host_key_check)
-            run_machine_update(
-                machine=machine,
-                target_host=target_host,
-                build_host=build_host,
-                upload_inputs=upload_inputs,
-                specialisation=specialisation,
-            )
+        target_host = machine.target_host()
 
-
-def requires_explicit_update(
-    system: str,
-    m: Machine,
-) -> bool:
-    try:
-        res = m.flake.select(deployment_require_explicit_update(system, [m.name]))
-        if res[m.name]:
-            return False
-    except (ClanError, AttributeError):
-        pass
-
-    try:
-        # check if the machine has a target host set
-        m.target_host  # noqa: B018
-    except ClanError:
-        return False
-
-    return True
-
-
-def get_machines_for_update(
-    flake: Flake,
-    explicit_names: list[str],
-    filter_tags: list[str],
-) -> list[Machine]:
-    all_machines = list_machines(flake)
-    machines_with_tags = list_machines(
-        flake,
-        ListOptions(filter=MachineFilter(tags=filter_tags)),
+    run_machine_update(
+        machine=machine,
+        target_host=target_host.override(host_key_check=host_key_check),
+        build_host=build_host,
+        upload_inputs=upload_inputs,
+        specialisation=specialisation,
     )
 
-    if filter_tags and not machines_with_tags:
-        msg = f"No machines found with tags: {' AND '.join(filter_tags)}"
-        raise ClanError(msg)
 
-    # Implicit update all machines / with tags
-    # Using tags is not an explicit update
-    if not explicit_names:
-        config = nix_config()
-        system = config["system"]
-        machines_to_update = list(
-            filter(
-                partial(requires_explicit_update, system),
-                instantiate_inventory_to_machines(
-                    flake, {name: m.data for name, m in machines_with_tags.items()}
-                ).values(),
-            ),
-        )
-        # all machines that are in the clan but not included in the update list
-        machine_names_to_update = [m.name for m in machines_to_update]
-        ignored_machines = {
-            m_name for m_name in all_machines if m_name not in machine_names_to_update
-        }
+def get_machines_for_update(flake: Flake, explicit_names: list[str]) -> list[Machine]:
+    """The given machines, or all that have a target host if none are given."""
+    machines = flake.list_machines()
+    if explicit_names:
+        return [
+            machines[name] for name in validate_machine_names(explicit_names, flake)
+        ]
 
-        if not machines_to_update and ignored_machines:
-            print(
-                "WARNING: No machines to update.\n"
-                "The following defined machines were ignored because they\n"
-                "- Require explicit update (see 'requireExplicitUpdate')\n",
-                file=sys.stderr,
-            )
-            for m in ignored_machines:
-                print(m, file=sys.stderr)
-
-        return machines_to_update
-
-    # Else: Explicit update
-    machines_to_update = []
-    valid_names = validate_machine_names(explicit_names, flake)
-    for name in valid_names:
-        machine = machines_with_tags.get(name)
-        if not machine:
-            msg = "This is an internal bug"
-            raise ClanError(msg)
-
-        machines_to_update.append(
-            Machine.from_inventory(name, flake, machine.data),
-        )
-
-    return machines_to_update
+    deployable = []
+    for machine in machines.values():
+        if machine.deploy.get("targetHost"):
+            deployable.append(machine)
+        else:
+            log.warning(f"Skipping {machine.name} as it has no target host configured.")
+    return deployable
 
 
 def update_command(args: argparse.Namespace) -> None:
@@ -186,26 +76,15 @@ def update_command(args: argparse.Namespace) -> None:
         os.environ["NIXOS_NO_CHECK"] = "1"
     try:
         flake = require_flake(args.flake)
-        run_inventory_migrations(flake.path)
-        machines_to_update = get_machines_for_update(flake, args.machines, args.tags)
+        machines_to_update = get_machines_for_update(flake, args.machines)
 
         if args.target_host is not None and len(machines_to_update) > 1:
             msg = "Target Host can only be set for one machines"
             raise ClanError(msg)
 
         # Prepopulate the cache
-        config = nix_config()
-        system = config["system"]
-
-        all_machines = list(flake.list_machines_full().values())
-        machine_names = [machine.name for machine in all_machines]
-
-        flake.precache(
-            [
-                *get_machine_selectors(machine_names),
-                deployment_require_explicit_update(system, machine_names),
-            ]
-        )
+        all_machines = list(flake.list_machines().values())
+        flake.precache(get_machine_selectors([m.name for m in all_machines]))
 
         run_generators(all_machines, full_closure=False)
 
@@ -217,25 +96,19 @@ def update_command(args: argparse.Namespace) -> None:
                     if args.build_host == "localhost":
                         build_host = LocalHost()
                     else:
-                        build_host = _remote_from_cli_override(
-                            machine=machine,
-                            address=args.build_host,
-                            host_key_check=args.host_key_check,
+                        build_host = machine.remote(args.build_host).override(
+                            host_key_check=args.host_key_check
                         )
                 else:
                     build_host = machine.build_host()
 
-                if machine._class_ == "darwin" and args.specialisation:
-                    msg = f"--specialisation is not supported for darwin machine {machine.name}"
-                    raise ClanError(msg)
-
-                # Schedule the update with network handling
+                # Schedule the update
                 runtime.async_run(
                     AsyncOpts(
                         tid=machine.name,
                         async_ctx=AsyncContext(prefix=machine.name),
                     ),
-                    run_update_with_network,
+                    run_update,
                     machine=machine,
                     build_host=build_host,
                     upload_inputs=args.upload_inputs,
@@ -258,17 +131,9 @@ def register_update_parser(parser: argparse.ArgumentParser) -> None:
         nargs="*",
         default=[],
         metavar="MACHINE",
-        help="Machine to update. If no machines are specified, all machines that don't require explicit updates will be updated.",
+        help="Machine to update. If no machines are specified, all machines that have a target host will be updated.",
     )
     add_dynamic_completer(machines_parser, complete_machines)
-
-    tag_parser = parser.add_argument(
-        "--tags",
-        nargs="+",
-        default=[],
-        help="Tags that machines should be queried for. Multiple tags will intersect.",
-    )
-    add_dynamic_completer(tag_parser, complete_tags)
 
     parser.add_argument(
         "--host-key-check",

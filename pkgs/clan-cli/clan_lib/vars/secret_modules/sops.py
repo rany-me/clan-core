@@ -1,13 +1,11 @@
 import shutil
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import override
 
 from clan_cli.secrets import sops
 from clan_cli.secrets.folders import (
-    sops_groups_folder,
     sops_machines_folder,
     sops_secrets_folder,
     sops_users_folder,
@@ -19,7 +17,6 @@ from clan_cli.secrets.secrets import (
     decrypt_secret,
     decrypt_secret_raw,
     encrypt_secret,
-    groups_folder,
     has_secret,
 )
 from clan_cli.secrets.sops import load_age_plugins
@@ -28,7 +25,7 @@ from clan_lib.errors import ClanError
 from clan_lib.flake import Flake
 from clan_lib.git import commit_files
 from clan_lib.nix import current_system
-from clan_lib.nix_selectors import vars_sops_default_groups, vars_sops_secret_upload_dir
+from clan_lib.nix_selectors import vars_sops_secret_upload_dir
 from clan_lib.ssh.host import Host
 from clan_lib.ssh.upload import upload
 from clan_lib.vars._types import (
@@ -37,18 +34,6 @@ from clan_lib.vars._types import (
     StoreBase,
     StoreRequest,
 )
-
-
-@dataclass
-class SopsKey:
-    pubkey: str
-    username: str
-
-
-class MissingKeyError(ClanError):
-    def __init__(self) -> None:
-        msg = "Cannot find admin keys for current $USER on this computer. Please initialize admin keys once with 'clan vars keygen'"
-        super().__init__(msg)
 
 
 class SecretStore(StoreBase):
@@ -80,9 +65,6 @@ class SecretStore(StoreBase):
             age_plugins,
             priv_key,
             self.flake.path,
-            add_groups=self.flake.select(
-                vars_sops_default_groups(current_system(), [machine])
-            )[machine]["sops"]["defaultGroups"],
         )
         add_machine(
             self.clan_dir,
@@ -173,10 +155,8 @@ class SecretStore(StoreBase):
         if outdated:
             return (
                 "The local state of some secret vars is inconsistent and needs to be updated.\n"
-                f"Run 'clan vars fix {machine}' to apply the necessary changes."
-                "If you added a new key use 'clan secrets key update'."
-                "Problems to fix:\n"
-                "\n".join(o[2] for o in outdated if o[2])
+                f"Run 'clan vars fix {machine}' to apply the necessary changes.\n"
+                "Problems to fix:\n" + "\n".join(o[2] for o in outdated if o[2])
             )
         return None
 
@@ -187,16 +167,6 @@ class SecretStore(StoreBase):
         for m in add_machines:
             self.ensure_machine_key(m)
 
-        # The first machine (whoever that is)
-        # Defines the sops.groups for a generator
-        # TODO: Resolve this by flake level sops groups
-        add_groups: list[str] = []
-        if policy.machines:
-            first_machine = policy.machines[0]
-            add_groups = self.flake.select(
-                vars_sops_default_groups(current_system(), [first_machine])
-            )[first_machine]["sops"]["defaultGroups"]
-
         secret_folder = self.secret_path(generator, name)
         secret_folder.mkdir(parents=True, exist_ok=True)
         encrypt_secret(
@@ -206,7 +176,6 @@ class SecretStore(StoreBase):
             value,
             self.flake.path,
             add_machines=add_machines,
-            add_groups=add_groups,
             git_commit=False,
         )
         return [secret_folder]
@@ -296,7 +265,7 @@ class SecretStore(StoreBase):
     def get_upload_directory(self, machine: str) -> str:
         return self.flake.select(
             vars_sops_secret_upload_dir(current_system(), [machine])
-        )[machine]["sops"]["secretUploadDirectory"]
+        )[machine]
 
     @override
     def upload(
@@ -333,36 +302,12 @@ class SecretStore(StoreBase):
             flake_dir=self.flake.path,
         )
 
-    def collect_keys_for_secret(self, machine: str, path: Path) -> set[sops.SopsKey]:
-        from clan_cli.secrets.secrets import (  # noqa: PLC0415
-            collect_keys_for_path,
-            collect_keys_for_type,
-        )
-
-        keys = collect_keys_for_path(path)
-        default_groups = self.flake.select(
-            vars_sops_default_groups(current_system(), [machine])
-        )[machine]["sops"]["defaultGroups"]
-        for group in default_groups:
-            keys.update(
-                collect_keys_for_type(
-                    self.clan_dir / "sops" / "groups" / group / "machines",
-                ),
-            )
-            keys.update(
-                collect_keys_for_type(
-                    self.clan_dir / "sops" / "groups" / group / "users",
-                ),
-            )
-
-        return keys
-
     def needs_fix(
         self, generator: GeneratorStore, name: str, machine: str
     ) -> tuple[bool, str | None]:
         secret_path = self.secret_path(generator.key, name)
         current_recipients = sops.get_recipients(secret_path)
-        wanted_recipients = self.collect_keys_for_secret(machine, secret_path)
+        wanted_recipients = collect_keys_for_path(secret_path)
         needs_update = current_recipients != wanted_recipients
         recipients_to_add = wanted_recipients - current_recipients
         var_id = f"{generator.name}/{name}"
@@ -455,24 +400,9 @@ class SecretStore(StoreBase):
                         )
                     )
 
-                default_groups = self.flake.select(
-                    vars_sops_default_groups(current_system(), [machine])
-                )[machine]["sops"]["defaultGroups"]
-                for group in default_groups:
-                    files_to_commit.extend(
-                        allow_member(
-                            groups_folder(secret_path),
-                            sops_groups_folder(self.clan_dir),
-                            group,
-                            # we just want to create missing symlinks, we call update_keys below:
-                            do_update_keys=False,
-                            age_plugins=age_plugins,
-                        )
-                    )
-
                 # Only re-encrypt if the actual recipients in the file
                 # differ from the wanted recipients (e.g. after git merges
-                # that added new machine keys or group members).
+                # that added new machine keys).
                 wanted_recipients = collect_keys_for_path(secret_path)
                 current_recipients = sops.get_recipients(secret_path)
                 if current_recipients != wanted_recipients:

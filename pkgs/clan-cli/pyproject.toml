@@ -10,11 +10,10 @@ license = "MIT"
 
 [project.scripts]
 clan = "clan_cli.cli:main"
-clan-generate-test-vars = "clan_cli.generate_test_vars.cli:main"
 
 [project.urls]
 Homepage = "https://clan.lol/"
-Documentation = "https://clan.lol/docs"
+Documentation = "https://github.com/rany-me/clan-core/tree/main/docs/src"
 Repository = "https://git.clan.lol/clan/clan-core"
 
 [tool.setuptools.packages.find]
@@ -24,15 +23,10 @@ exclude = ["clan_lib.runtime-deps*", "result"]
 [tool.setuptools.package-data]
 clan_cli = [
     "py.typed",
-    "webui/assets/**/*",
-    "flash/*.sh",
 ]
 clan_lib = [
-    "clan_core_templates/**/*",
     "**/allowed-packages.json",
     "ssh/*.sh",
-    "flash/*.sh",
-    "VERSION",
 ]
 
 [tool.pytest.ini_options]

@@ -74,7 +74,6 @@ if [ $# -gt 0 ]; then
 else
   mapfile -t files < <(
     git ls-files \
-      'clanServices/**/*.nix' \
       'nixosModules/**/*.nix' \
     | grep -v '/tests/' \
     | sort

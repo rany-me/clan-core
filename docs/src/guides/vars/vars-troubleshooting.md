@@ -161,17 +161,19 @@ clan vars list my-machine
 
 Inspect generated files on disk:
 
-```bash [shared vars]
+```bash
 ls -la vars/shared/my-generator/
 ```
 
-```bash [per-machine vars]
+```bash
 ls -la vars/per-machine/my-machine/my-generator/
 ```
 
 Test generators locally by creating a test derivation:
 
-```nix [test-generator.nix]
+`test-generator.nix`:
+
+```nix
 {
   pkgs ? import <nixpkgs> { },
 }:
@@ -211,7 +213,7 @@ ls -la /run/secrets/
 
 If vars are corrupted or need refresh:
 
-```bash [Regenerate all for a machine]
+```bash
 clan vars generate my-machine --regenerate
 ```
 
@@ -223,7 +225,7 @@ clan vars generate my-machine --generator my-generator --regenerate
 
 For recovery or testing:
 
-```bash [Set a var manually (bypass generator)]
+```bash
 echo "temporary-secret" | clan vars set my-machine my-generator/my-file
 ```
 
@@ -231,51 +233,22 @@ echo "temporary-secret" | clan vars set my-machine my-generator/my-file
 
 Vars are stored in the repository:
 
-```bash [Restore previous version]
+```bash
 git checkout HEAD~1 -- vars/
 ```
 
-```bash [Check and regenerate if needed]
+```bash
 clan vars list my-machine
 ```
 
-### Storage Backend Issues
-
-#### SOPS Decryption Fails
+### SOPS Decryption Fails
 
 Symptom: "Failed to decrypt" or permission errors
 
-Solution: Ensure your user/machine has the correct age keys configured. Clan manages encryption keys automatically based on the configured users and machines in your flake.
+Check that your age key is where sops looks for it, and that its public half is in `sops/users/`. See [Encryption Keys](sops/secrets.md).
 
-Check that:
-
-1. Your machine is properly configured in the flake
-
-2. Your user has access to the machine's secrets
-
-3. The age key is available in the expected location
-
-#### Password Store Issues
-
-Symptom: "pass: store not initialized"
-
-Solution: Initialize password store:
+If a key in `sops/` changed, encrypt the secrets again:
 
 ```bash
-export PASSWORD_STORE_DIR=/path/to/clan/vars
-pass init your-gpg-key
+clan vars fix
 ```
-
-### Getting Help
-
-If these solutions don't resolve your issue:
-
-1. Check the [clan-core issue tracker](https://git.clan.lol/clan/clan-core/issues)
-2. Ask in the Clan community channels
-3. Provide:
-
-    - The generator configuration
-
-    - The exact error message
-
-    - Output of `clan --debug vars generate`

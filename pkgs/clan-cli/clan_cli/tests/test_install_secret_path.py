@@ -78,33 +78,3 @@ def test_sops_install_secret_path(
         )
 
     assert verification_result == "ok", verification_result or "--extra-files not found"
-
-
-@pytest.mark.broken_on_darwin
-@pytest.mark.with_core
-@pytest.mark.parametrize(
-    ("secret_location", "expected_path"),
-    [
-        pytest.param(None, "/etc/secret-vars", id="default"),
-        pytest.param("/etc/pass-secrets", "/etc/pass-secrets", id="custom"),
-    ],
-)
-def test_password_store_upload_directory(
-    monkeypatch: pytest.MonkeyPatch,
-    flake: ClanFlake,
-    secret_location: str | None,
-    expected_path: str,
-) -> None:
-    """Verify get_upload_directory returns configured secretLocation."""
-    config = flake.machines["test_machine"] = create_test_machine_config()
-    config["clan"]["core"]["vars"]["settings"]["secretStore"] = "password-store"
-    if secret_location is not None:
-        config["clan"]["core"]["vars"]["password-store"]["secretLocation"] = (
-            secret_location
-        )
-
-    flake.refresh()
-    monkeypatch.chdir(flake.path)
-
-    machine = Machine(name="test_machine", flake=Flake(str(flake.path)))
-    assert machine.secret_vars_store.get_upload_directory(machine.name) == expected_path

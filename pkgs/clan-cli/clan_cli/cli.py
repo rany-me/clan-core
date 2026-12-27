@@ -6,24 +6,14 @@ from types import ModuleType
 
 from clan_lib.custom_logger import setup_logging
 from clan_lib.dirs import get_clan_flake_toplevel_or_env
-from clan_lib.docs import guides_url, reference_url
+from clan_lib.docs import guides_url
 from clan_lib.errors import ClanError
 from clan_lib.flake import Flake
 
-from . import (
-    backups,
-    secrets,
-    select,
-    templates,
-)
-from . import init as init_cli
 from .arg_actions import AppendOptionAction
-from .clan import show
-from .flash import cli as flash_cli
 from .help import HelpFormatter
 from .hyperlink import help_hyperlink
 from .machines import cli as machines
-from .network import cli as network_cli
 from .profiler import profile
 from .ssh import deploy_info as ssh_cli
 from .vars import cli as vars_cli
@@ -110,8 +100,7 @@ def create_parser(prog: str | None = None) -> argparse.ArgumentParser:
         description="The clan cli tool",
         epilog=(
             f"""
-Online reference for the clan cli tool: {help_hyperlink("cli reference", reference_url("cli"))}
-For more detailed information, visit: {help_hyperlink("docs", guides_url(""))}
+For more detailed information, visit: {help_hyperlink("docs", guides_url("getting-started/quick-start"))}
         """
         ),
         formatter_class=HelpFormatter,
@@ -119,199 +108,25 @@ For more detailed information, visit: {help_hyperlink("docs", guides_url(""))}
 
     subparsers = parser.add_subparsers()
 
-    show_parser = subparsers.add_parser(
-        "show",
-        help="Show meta information about the clan",
-        description="Show meta information about the clan",
-        epilog=(
-            """
-This command prints the metadata of a clan.
-
-Examples:
-
-  $ clan show --flake [PATH]
-  Name: My Empty Clan
-  Description: some nice description
-  Domain: clan.example
-"""
-        ),
-        formatter_class=HelpFormatter,
-    )
-    show_parser.set_defaults(func=show.show_command)
-
-    parser_init = subparsers.add_parser(
-        "init",
-        help="Initialize a new clan",
-        description="Initialize a new clan",
-        epilog=(
-            f"""
-Examples:
-
-  $ clan init my-clan
-  Will create a new clan in the directory 'my-clan' using the default template.
-
-  $ clan init my-clan --template=minimal
-  Will create a new clan using the 'minimal' template.
-
-  $ clan init . --no-git
-  Will create a new clan in the current directory without setting up git.
-
-For more detailed information, visit: {help_hyperlink("getting-started", guides_url("getting-started/quick-start"))}
-        """
-        ),
-        formatter_class=HelpFormatter,
-    )
-    init_cli.register_parser(parser_init)
-
-    parser_backups = subparsers.add_parser(
-        "backups",
-        aliases=["b"],
-        help="Manage backups of clan machines",
-        description="Manage backups of clan machines",
-        epilog=(
-            f"""
-This subcommand provides an interface to backups that clan machines expose.
-
-Examples:
-
-  $ clan backups list [MACHINE]
-  List backups for the machine [MACHINE]
-
-  $ clan backups create [MACHINE]
-  Create a backup for the machine [MACHINE].
-
-  $ clan backups restore [MACHINE] [PROVIDER] [NAME]
-  The backup to restore for the machine [MACHINE] with the configured [PROVIDER]
-  with the name [NAME].
-
-For more detailed information visit: {help_hyperlink("backups", guides_url("guides/backups/intro-to-backups"))}.
-        """
-        ),
-        formatter_class=HelpFormatter,
-    )
-    backups.register_parser(parser_backups)
-
-    parser_templates = subparsers.add_parser(
-        "templates",
-        help="Interact with templates",
-        description="Interact with templates",
-        epilog=(
-            """
-This subcommand provides an interface to templates provided by clan.
-
-Examples:
-
-  $ clan templates list
-  List all available templates
-
-Usage differs based on the template type
-
----
-
-Clan templates
-
-  $ clan init --template=default
-  Create a clan from the shipped (builtin) 'default' clan template
-
-  $ clan init --template=.#myTemplate
-  Create a clan from the `myTemplate` template defined in the current flake
-
-  $ clan init --template=github:owner/repo#foo
-  Specifies a remote url or path to the flake containing the template 'foo'
-
----
-
-Disk templates
-
-  $ clan templates apply disk [TEMPLATE] [MACHINE]
-  Will apply the specified [TEMPLATE] to the [MACHINE]
-
-  Many templates require to *set* variables via the `--set` flag.
-  $ clan templates apply disk [TEMPLATE] [MACHINE] --set key1 value1 --set key2 value2
-
-  Real world example
-  $ clan templates apply disk ext4-single-disk jon --set mainDisk "/dev/disk/by-id/nvme-WD_PC_SN740_SDDQNQD-512G-1201_232557804368"
-
----
-
-Machine templates
-
-  $ clan templates apply machine [TEMPLATE] [MACHINE_NAME]
-  Will create a new machine [MACHINE_NAME] from the specified [TEMPLATE]
-
-  Real world example
-  $ clan templates apply machine flash-installer my-installer
-"""
-        ),
-        formatter_class=HelpFormatter,
-    )
-    templates.register_parser(parser_templates)
-
-    parser_flash = subparsers.add_parser(
-        "flash",
-        help="Flashes your machine to an USB drive",
-        description="Flashes your machine to an USB drive",
-        epilog=(
-            f"""
-Examples:
-  $ clan flash write mymachine --disk main /dev/sdX --ssh-pubkey ~/.ssh/id_rsa.pub
-  Will flash the machine 'mymachine' to the disk `/dev/sdX` with the ssh public key '~/.ssh/id_rsa.pub'.
-
-For more detailed information, visit: {help_hyperlink("getting-started", guides_url("getting-started/getting-started-physical"))}
-            """
-        ),
-        formatter_class=HelpFormatter,
-    )
-    flash_cli.register_parser(parser_flash)
-
     parser_ssh = subparsers.add_parser(
         "ssh",
         help="Ssh to a remote machine",
         description="Ssh to a remote machine",
         epilog=(
             """
-This subcommand allows seamless ssh access to the nixos-image builders or a machine of your clan.
+Opens a shell on a machine of your clan.
 
 Examples:
 
   $ clan ssh berlin
 
-  Will ssh in to the machine called `berlin`, using the
-  `clan.core.networking.targetHost` specified in its configuration
-
-  $ clan ssh --json [JSON] --host-key-check none
-  Will ssh in to the machine based on the deployment information contained in
-  the json string. [JSON] can either be a json formatted string itself, or point
-  towards a file containing the deployment information
+  Will ssh in to the machine called `berlin`, using
+  `inventory.machines.berlin.deploy.targetHost`
         """
         ),
         formatter_class=HelpFormatter,
     )
     ssh_cli.register_parser(parser_ssh)
-
-    parser_secrets = subparsers.add_parser(
-        "secrets",
-        help="Manage secrets",
-        description="Manage secrets",
-        epilog=(
-            f"""
-This subcommand provides an interface to secrets.
-
-Examples:
-
-  $ clan secrets list [regex]
-  Will list secrets for all managed machines.
-  It accepts an optional regex, allowing easy filtering of returned secrets.
-
-  $ clan secrets get [SECRET]
-  Will display the content of the specified secret.
-
-For more detailed information, visit: {help_hyperlink("secrets", guides_url("guides/vars/sops/secrets"))}
-        """
-        ),
-        formatter_class=HelpFormatter,
-    )
-    secrets.register_parser(parser_secrets)
 
     parser_vars = subparsers.add_parser(
         "vars",
@@ -321,25 +136,17 @@ For more detailed information, visit: {help_hyperlink("secrets", guides_url("gui
         epilog=(
             f"""
 This subcommand provides an interface to `vars` of clan machines.
-Vars are variables that a service can generate.
-There are public and secret vars.
-Public vars can be referenced by other machines directly.
-Public vars can include: ip addresses, public keys.
-Secret vars can include: passwords, private keys.
-
-A service is an included clan-module that implements vars generation functionality.
-For example the zerotier module will generate private and public vars.
-In this case the public var will be the resulting zerotier-ip of the machine.
-The secret var will be the zerotier-identity-secret, which is used by zerotier
-to prove the machine has control of the zerotier-ip.
+Vars are values that generators in the NixOS configuration create.
+Public vars, such as public keys, can be read by the configuration of any machine.
+Secret vars, such as passwords and private keys, are encrypted.
 
 Examples:
 
     $ clan vars generate
     Will generate vars for all machines.
 
-    $ clan vars generate --service [SERVICE] --regenerate
-    Will regenerate vars, if they are already generated for a specific service.
+    $ clan vars generate --generator [GENERATOR] --regenerate
+    Will regenerate vars, if they are already generated for a specific generator.
     This is especially useful for resetting certain passwords while leaving the rest
     of the vars for a machine in place.
 
@@ -366,76 +173,17 @@ Examples:
 
   $ clan machines update [MACHINES]
   Will update the specified machines [MACHINES], if [MACHINES] is omitted, the command
-  will attempt to update every configured machine.
+  will update every machine that has a target host.
 
   $ clan machines install [MACHINE] --target-host [TARGET_HOST]
   Will install the specified machine [MACHINE] to the specified [TARGET_HOST].
   If the `--target-host` flag is omitted will try to find host information by
-  checking the deployment configuration inside the specified machine.
+  checking `inventory.machines.[MACHINE].deploy.targetHost`.
         """
         ),
         formatter_class=HelpFormatter,
     )
     machines.register_parser(parser_machine)
-
-    parser_select = subparsers.add_parser(
-        "select",
-        aliases=["se"],
-        help="Select nixos values from the flake",
-        description="Select nixos values from the flake",
-        epilog=(
-            """
-This subcommand provides an interface nix values defined in the flake.
-
-Examples:
-
-  $ clan select nixosConfigurations.*.config.networking.hostName
-    List hostnames of all nixos configurations as JSON.
-
-  $ clan select nixosConfigurations.{jon,alice}.config.clan.core.vars.generators.*.name
-    List all vars generators for jon and alice.
-
-  $ clan select nixosConfigurations.jon.config.envirnonment.systemPackages.1
-    List the first system package for jon.
-        """
-        ),
-        formatter_class=HelpFormatter,
-    )
-    select.register_parser(parser_select)
-
-    parser_network = subparsers.add_parser(
-        "network",
-        aliases=["net"],
-        help="Manage networks",
-        description="Manage networks",
-        epilog=(
-            """
-Manage and monitor network connections for machines.
-
-Clan supports multiple network technologies (direct SSH, Tor, etc.) that can be
-configured with different priorities. When connecting to a machine, Clan will:
-1. Check for targetHost in inventory
-2. Try configured networks by priority
-3. Fall back to targetHost from machine config
-
-Commands like 'ssh' and 'machines update' automatically use the best
-available network connection unless overridden with --target-host.
-
-Examples:
-
-    $ clan network list
-    List all configured networks and their peers
-
-    $ clan network ping machine1
-    Check connectivity to machine1 across all networks
-
-    $ clan network overview
-    Show complete network status and connectivity
-        """
-        ),
-        formatter_class=HelpFormatter,
-    )
-    network_cli.register_parser(parser_network)
 
     register_common_flags(parser)
 

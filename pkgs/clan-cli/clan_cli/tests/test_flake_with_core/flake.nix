@@ -19,14 +19,18 @@
         # Don't quote this will be replaced by the inventory expression
         # Not a string!
         inventory = __INVENTORY_EXPR__;
+        imports = [
+          {
+            inventory.machines.vm1.deploy.targetHost = "root@vm1.example";
+            inventory.machines.vm2.deploy.targetHost = "root@vm2.example";
+          }
+        ];
         machines = {
           vm1 =
             { config, ... }:
             {
               nixpkgs.hostPlatform = "x86_64-linux";
-              clan.core.networking.targetHost = "__CLAN_TARGET_ADDRESS__";
               system.stateVersion = config.system.nixos.release;
-              clan.core.sops.defaultGroups = [ "admins" ];
 
               networking.useDHCP = false;
             };
@@ -34,8 +38,6 @@
             { config, ... }:
             {
               nixpkgs.hostPlatform = "x86_64-linux";
-              imports = [ ];
-              clan.core.networking.targetHost = "__CLAN_TARGET_ADDRESS__";
               system.stateVersion = config.system.nixos.release;
             };
         };

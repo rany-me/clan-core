@@ -50,7 +50,6 @@ def create_test_machine_config(host_platform: str = "x86_64-linux") -> defaultdi
 
     Sets common defaults:
     - nixpkgs.hostPlatform (defaults to x86_64-linux)
-    - clan.core.settings.state-version.enable = false (to reduce vars operations)
 
     Args:
         host_platform: The platform to use (default: "x86_64-linux")
@@ -61,7 +60,6 @@ def create_test_machine_config(host_platform: str = "x86_64-linux") -> defaultdi
     """
     config = nested_dict()
     config["nixpkgs"]["hostPlatform"] = host_platform
-    config["clan"]["core"]["settings"]["state-version"]["enable"] = False
     return config
 
 
@@ -309,15 +307,9 @@ def create_flake(
     flake_template: str | Path,
     monkeypatch: pytest.MonkeyPatch,
     clan_core_flake: Path | None = None,
-    # names referring to pre-defined machines from ../machines
-    machines: list[str] | None = None,
     inventory_expr: str = r"{}",
 ) -> Iterator[FlakeForTest]:
-    """Creates a flake with the given name and machines.
-    The machine names map to the machines in ./test_machines
-    """
-    if machines is None:
-        machines = []
+    """Creates a flake from the given template."""
     if isinstance(flake_template, Path):
         template_path = flake_template
     else:
@@ -329,18 +321,6 @@ def create_flake(
     flake = temporary_home / flake_template_name
     shutil.copytree(template_path, flake)
     sp.run(["chmod", "+w", "-R", str(flake)], check=True)
-
-    # add the requested machines to the flake
-    if machines:
-        (flake / "machines").mkdir(parents=True, exist_ok=True)
-    for machine_name in machines:
-        machine_path = Path(__file__).parent / "machines" / machine_name
-        shutil.copytree(machine_path, flake / "machines" / machine_name)
-        substitute(
-            flake / "machines" / machine_name / "default.nix",
-            flake,
-            inventory_expr=inventory_expr,
-        )
 
     # in the flake.nix file replace the string __CLAN_URL__ with the the clan flake
     # provided by get_test_flake_toplevel
@@ -375,31 +355,6 @@ def create_flake(
 
 
 @pytest.fixture
-def test_flake(
-    monkeypatch: pytest.MonkeyPatch,
-    temporary_home: Path,
-) -> Iterator[FlakeForTest]:
-    yield from create_flake(
-        temporary_home=temporary_home,
-        flake_template="test_flake",
-        monkeypatch=monkeypatch,
-    )
-
-    # check that git diff on ./sops is empty
-    if (temporary_home / "test_flake" / "sops").exists():
-        git_proc = sp.run(
-            ["git", "diff", "--exit-code", "./sops"],
-            cwd=temporary_home / "test_flake",
-            stderr=sp.PIPE,
-            check=False,
-        )
-        if git_proc.returncode != 0:
-            log.error(git_proc.stderr.decode())
-            msg = "git diff on ./sops is not empty. This should not happen as all changes should be committed"
-            raise FixtureError(msg)
-
-
-@pytest.fixture
 def test_flake_with_core(
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
@@ -420,86 +375,6 @@ def test_flake_with_core(
 
 
 @pytest.fixture
-def writable_clan_core(
-    clan_core: Path,
-    tmp_path: Path,
-) -> Path:
-    """Creates a writable copy of clan_core in a temporary directory.
-    If clan_core is a git repo, copies tracked files and uncommitted changes.
-    Removes vars/ and sops/ directories if they exist.
-    """
-    temp_flake = tmp_path / "clan-core"
-
-    # Check if it's a git repository
-    if (clan_core / ".git").exists():
-        # Create the target directory
-        temp_flake.mkdir(parents=True)
-
-        # Copy all tracked and untracked files (excluding ignored)
-        # Using git ls-files with -z for null-terminated output to handle filenames with spaces
-
-        # Get tracked files
-        tracked_files = (
-            sp.run(
-                ["git", "ls-files", "-z"],
-                cwd=clan_core,
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            .stdout.rstrip("\0")
-            .split("\0")
-        )
-
-        # Get untracked files (excluding ignored)
-        untracked_files = (
-            sp.run(
-                ["git", "ls-files", "-z", "--others", "--exclude-standard"],
-                cwd=clan_core,
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            .stdout.rstrip("\0")
-            .split("\0")
-        )
-
-        # Combine and filter out empty strings
-        all_files = [f for f in tracked_files + untracked_files if f]
-
-        # Copy files preserving directory structure
-        if all_files:
-            sp.run(
-                ["cp", "--parents", "-t", str(temp_flake), "--", *all_files],
-                cwd=clan_core,
-                check=True,
-            )
-
-        # Copy .git directory to maintain git functionality
-        if (clan_core / ".git").is_dir():
-            shutil.copytree(
-                clan_core / ".git",
-                temp_flake / ".git",
-                ignore_dangling_symlinks=True,
-            )
-        else:
-            # It's a git file (for submodules/worktrees)
-            shutil.copy2(clan_core / ".git", temp_flake / ".git")
-    else:
-        # Regular copy if not a git repo
-        shutil.copytree(clan_core, temp_flake, ignore_dangling_symlinks=True)
-
-    # Make writable
-    sp.run(["chmod", "-R", "+w", str(temp_flake)], check=True)
-
-    # Remove vars and sops directories
-    shutil.rmtree(temp_flake / "vars", ignore_errors=True)
-    shutil.rmtree(temp_flake / "sops", ignore_errors=True)
-
-    return temp_flake
-
-
-@pytest.fixture
 def sticky_flake_select(monkeypatch: pytest.MonkeyPatch) -> None:
     """Memoize config-only ``Flake.select`` results across CLI calls.
 
@@ -507,7 +382,7 @@ def sticky_flake_select(monkeypatch: pytest.MonkeyPatch) -> None:
     cache, forcing a full module eval per call for values that never change.
     """
     stable = {
-        "clanInternals.inventoryClass.relativeDirectory",
+        "clanInternals.relativeDirectory",
         "clanInternals.?secrets.?age.?plugins",
     }
     memo: dict[str, object] = {}

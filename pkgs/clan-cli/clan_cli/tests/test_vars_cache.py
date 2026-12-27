@@ -1,5 +1,4 @@
 import argparse
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -9,12 +8,10 @@ from clan_cli.tests.helpers import cli
 from clan_cli.tests.helpers.flake_cache import invalidate_flake_cache
 from clan_cli.vars.generate import generate_command
 from clan_cli.vars.get import get_machine_var
-from clan_cli.vars.public_modules import in_repo
-from clan_cli.vars.secret_modules import password_store, sops
 from clan_lib.flake import Flake
 from clan_lib.machines.machines import Machine
 from clan_lib.nix import current_system
-from clan_lib.nix_selectors import get_machine_prefix, vars_generators_metadata
+from clan_lib.nix_selectors import MACHINES, vars_generators_metadata
 from clan_lib.vars._types import GeneratorId, PerMachine
 from clan_lib.vars.generate import (
     get_generators,
@@ -23,7 +20,9 @@ from clan_lib.vars.generate import (
 from clan_lib.vars.generator import (
     Generator,
 )
-from clan_lib.vars.list import stringify_all_vars
+from clan_lib.vars.list import get_machine_vars
+from clan_lib.vars.public_modules import in_repo
+from clan_lib.vars.secret_modules import sops
 
 
 @pytest.mark.broken_on_darwin
@@ -72,121 +71,6 @@ def test_invalidation(
     assert value3 == value3_new, (
         "Value should not change without invalidation data being changed"
     )
-
-
-@pytest.mark.broken_on_darwin
-@pytest.mark.with_core
-def test_generate_secret_var_password_store_minimal_select_calls(
-    monkeypatch: pytest.MonkeyPatch,
-    flake: ClanFlake,
-    age_keys: list,
-) -> None:
-    """Test that password_store backend doesn't make unnecessary select calls."""
-    config = flake.machines["my_machine"] = create_test_machine_config()
-    clan_vars = config["clan"]["core"]["vars"]
-    clan_vars["settings"]["secretStore"] = "password-store"
-    # Use passage (age-based) instead of pass (GPG-based)
-    config["clan"]["core"]["vars"]["password-store"]["passCommand"] = "passage"
-
-    # Create a simple generator with a secret
-    my_generator = clan_vars["generators"]["my_generator"]
-    my_generator["files"]["my_secret"]["secret"] = True
-    my_generator["script"] = 'echo hello > "$out"/my_secret'
-
-    # Add machine2 and machine3 with the same configuration
-    flake.machines["machine2"] = config.copy()
-    flake.machines["machine3"] = config.copy()
-
-    flake.refresh()
-    monkeypatch.chdir(flake.path)
-
-    # Set up age key for passage using test fixtures
-    age_key = age_keys[0]
-    age_key_dir = flake.path / ".age"
-    age_key_dir.mkdir()
-    age_key_file = age_key_dir / "key.txt"
-    age_key_file.write_text(age_key.privkey)
-
-    # Set up password store directory for passage
-    password_store_dir = flake.path / "pass"
-    password_store_dir.mkdir(parents=True)
-    # Create .age-recipients file for passage (passage uses this instead of .gpg-id)
-    (password_store_dir / ".age-recipients").write_text(f"{age_key.pubkey}\n")
-
-    # Passage uses PASSAGE_DIR (not PASSWORD_STORE_DIR like pass does)
-    monkeypatch.setenv("PASSAGE_DIR", str(password_store_dir))
-    # Set the age identities file for passage
-    monkeypatch.setenv("PASSAGE_IDENTITIES_FILE", str(age_key_file))
-
-    # Initialize password store as a git repository
-    subprocess.run(["git", "init"], cwd=password_store_dir, check=True)
-    subprocess.run(
-        ["git", "config", "user.email", "test@example.com"],
-        cwd=password_store_dir,
-        check=True,
-    )
-    subprocess.run(
-        ["git", "config", "user.name", "Test User"],
-        cwd=password_store_dir,
-        check=True,
-    )
-    # Create an initial commit so the git repo is valid
-    subprocess.run(
-        ["git", "add", ".age-recipients"],
-        cwd=password_store_dir,
-        check=True,
-    )
-    subprocess.run(
-        ["git", "commit", "-m", "Initialize password store"],
-        cwd=password_store_dir,
-        check=True,
-    )
-
-    # Create a fresh flake object and invalidate cache to ensure clean state
-    invalidate_flake_cache(flake.path)
-    flake_obj = Flake(str(flake.path))
-
-    # Generate the secret - this will initialize the password store backend
-    # and should result in minimal select calls
-    generate_command(
-        argparse.Namespace(
-            machines=["my_machine", "machine2", "machine3"],
-            generator=None,
-            flake=flake_obj,
-            regenerate=False,
-            no_sandbox=False,
-        )
-    )
-
-    # The optimization should result in minimal cache misses.
-    # We expect exactly 5 cache misses:
-    # 1. cliChecks selectors (from run_inventory_checks)
-    # 2. Inventory selectors (from list_full_machines)
-    # 3. relativeDirectory selector (from get_clan_dir in run_generators)
-    # 4. Generator metadata selectors (from generate_command precache)
-    # 5. finalScript and sops selectors (from run_generators precache)
-
-    # Print stack traces if we have more cache misses than expected
-    if flake_obj._cache_misses > 5:
-        flake_obj.print_cache_miss_analysis(
-            title="Cache miss analysis for password_store backend"
-        )
-
-    assert flake_obj._cache_misses == 5, (
-        f"Expected exactly 5 cache misses for password_store backend, "
-        f"got {flake_obj._cache_misses}."
-    )
-
-    # Verify the secret was actually generated
-    store = password_store.SecretStore(flake=flake_obj)
-    store.init_pass_command(machine="my_machine")
-    generator = Generator(
-        files=[],
-        _flake=flake_obj,
-        key=GeneratorId(name="my_generator", placement=PerMachine("my_machine")),
-    )
-    assert store.exists(generator.key, "my_secret")
-    assert store.get(generator.key, "my_secret").decode() == "hello\n"
 
 
 @pytest.mark.broken_on_darwin
@@ -242,21 +126,19 @@ def test_generate_secret_var_sops_minimal_select_calls(
         )
     )
     # The optimization should result in minimal cache misses.
-    # We expect exactly 5 cache misses:
-    # 1. cliChecks selectors (from run_inventory_checks)
-    # 2. Inventory selectors (retrieving list of all machines)
-    # 3. relativeDirectory selector (from get_clan_dir in run_generators)
-    # 4. Generator metadata selectors (definitions of all generators + vars settings)
-    # 5. finalScript and sops settings (from run_generators precache)
+    # We expect exactly 3 cache misses:
+    # 1. Inventory selector (retrieving list of all machines)
+    # 2. Generator metadata selectors (definitions of all generators)
+    # 3. finalScript (from run_generators precache)
 
     # Print stack traces if we have more cache misses than expected
-    if flake_obj._cache_misses > 5:
+    if flake_obj._cache_misses > 3:
         flake_obj.print_cache_miss_analysis(
             title="Cache miss analysis for sops backend"
         )
 
-    assert flake_obj._cache_misses == 5, (
-        f"Expected exactly 5 cache misses for sops backend with 3 machines and 2 generators, "
+    assert flake_obj._cache_misses == 3, (
+        f"Expected exactly 3 cache misses for sops backend with 3 machines and 2 generators, "
         f"got {flake_obj._cache_misses}."
     )
 
@@ -322,16 +204,14 @@ def test_cache_misses_for_vars_operations(
     flake_obj = Flake(str(flake.path))
     machine1 = Machine(name="my_machine", flake=flake_obj)
 
-    # Test 1: Running vars generate for BOTH machines simultaneously should result in exactly 5 cache misses
+    # Test 1: Running vars generate for BOTH machines simultaneously should result in exactly 3 cache misses
     # Even though we have:
     # - 2 machines (my_machine and other_machine)
     # - 2 generators per machine (gen1 and gen2)
-    # We get 5 cache misses when generating for both machines:
-    # 1. cliChecks selectors (from run_inventory_checks)
-    # 2. Inventory selectors (from list_full_machines)
-    # 3. relativeDirectory selector (from get_clan_dir in run_generators)
-    # 4. Generator metadata selectors (from generate_command precache)
-    # 5. finalScript selectors (from run_generators precache)
+    # We get 3 cache misses when generating for both machines:
+    # 1. Inventory selector (retrieving list of all machines)
+    # 2. Generator metadata selectors
+    # 3. finalScript selectors (from run_generators precache)
 
     generate_command(
         argparse.Namespace(
@@ -343,14 +223,14 @@ def test_cache_misses_for_vars_operations(
         )
     )
 
-    # Print stack traces if we have more than 5 cache misses
-    if flake_obj._cache_misses != 5:
+    # Print stack traces if we have more than 3 cache misses
+    if flake_obj._cache_misses != 3:
         flake_obj.print_cache_miss_analysis(
             title="Cache miss analysis for vars generate"
         )
 
-    assert flake_obj._cache_misses == 5, (
-        f"Expected exactly 5 cache misses for vars generate, got {flake_obj._cache_misses}"
+    assert flake_obj._cache_misses == 3, (
+        f"Expected exactly 3 cache misses for vars generate, got {flake_obj._cache_misses}"
     )
 
     # Test 2: List all vars should result in exactly 1 cache miss
@@ -358,7 +238,7 @@ def test_cache_misses_for_vars_operations(
     invalidate_flake_cache(flake.path)
     flake_obj.invalidate_cache(reset_tracking=True)
 
-    stringify_all_vars(machine1)
+    get_machine_vars(machine1)
     assert flake_obj._cache_misses == 1, (
         f"Expected exactly 1 cache miss for vars list, got {flake_obj._cache_misses}"
     )
@@ -438,8 +318,7 @@ def test_dynamic_invalidation(
     # after generating once, dependent generator validation should be set
     # Generators_1: The generators after the first 'vars generate'
 
-    prefix = get_machine_prefix()
-    selector = f"{prefix}.{system}.{machine.name}.config.clan.core.vars.generators.*.{{validationHash,files}}"
+    selector = f"{MACHINES}.{system}.{machine.name}.config.clan.core.vars.generators.*.{{validationHash,files}}"
     generators_1 = machine.flake.select(selector)
     assert generators_1["dependent_generator"]["validationHash"] is not None
 

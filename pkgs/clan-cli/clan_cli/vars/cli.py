@@ -5,6 +5,7 @@ from clan_cli.help import HelpFormatter
 from clan_cli.hyperlink import help_hyperlink
 from clan_lib.docs import guides_url
 
+from .add_machine_key import register_add_machine_key_parser
 from .check import register_check_parser
 from .cp import register_cp_parser
 from .fix import register_fix_parser
@@ -38,6 +39,31 @@ This creates the file ~/.config/sops/age/keys.txt
         formatter_class=HelpFormatter,
     )
     register_keygen_parser(keygen_parser)
+
+    add_machine_key_parser = subparser.add_parser(
+        "add-machine-key",
+        help="add the age public key of a machine",
+        epilog=(
+            f"""
+This subcommand makes a machine decrypt its secrets with a key it already has,
+such as its SSH host key. Without one, Clan generates a key for the machine.
+
+The secrets of the machine are encrypted again for the new key.
+
+Examples:
+
+  $ clan vars add-machine-key my-server "$(ssh-keyscan -t ed25519 my-server.example.com | ssh-to-age)"
+  Will add the SSH host key of the machine.
+
+  $ clan vars add-machine-key --force [MACHINE] [KEY]
+  Will replace the key of the machine.
+
+For more detailed information, visit: {help_hyperlink("secrets", guides_url("guides/vars/sops/secrets"))}
+        """
+        ),
+        formatter_class=HelpFormatter,
+    )
+    register_add_machine_key_parser(add_machine_key_parser)
 
     check_parser = subparser.add_parser(
         "check",

@@ -48,14 +48,11 @@ clan vars fix
 
 Clan generates a key for a machine when it first needs one. The private half is stored in `sops/secrets/<machine>-age.key/`, encrypted for the users, and uploaded when you deploy.
 
-To use the SSH host key of the machine instead, write its age form to `sops/machines/<machine>/key.json` before generating vars:
+To use the SSH host key of the machine instead, add its age form before generating vars:
 
 ```bash
-ssh-keyscan -t ed25519 server.example.com | nix run nixpkgs#ssh-to-age
+clan vars add-machine-key my-machine \
+  "$(ssh-keyscan -t ed25519 server.example.com | nix run nixpkgs#ssh-to-age)"
 ```
 
-```json
-[{ "publickey": "age1...", "type": "age" }]
-```
-
-If you replace the key later, run `clan vars fix <machine>`.
+If the host key changes, run this again with `--force`. It also encrypts the secrets of the machine for the new key.

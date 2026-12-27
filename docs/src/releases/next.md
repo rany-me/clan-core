@@ -50,7 +50,7 @@ Export your vars and import them into the sops backend before updating.
 
 ### Removed `clan secrets`
 
-Use `clan vars keygen` to add your key and `clan vars fix` to encrypt again after a key changed. Other keys are [files in `sops/`](../guides/vars/sops/secrets.md). Secret groups are gone: list every user in `sops/users/`.
+Use `clan vars keygen` to add your key, `clan vars add-machine-key` to add the key of a machine, and `clan vars fix` to encrypt again after editing keys. Keys are [files in `sops/`](../guides/vars/sops/secrets.md). Secret groups are gone: list every user in `sops/users/`.
 
 ### Removed commands and flags
 

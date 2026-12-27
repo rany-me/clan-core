@@ -68,18 +68,17 @@ def handle_io(
     env: dict[str, str] | None = None,
 ) -> tuple[str, str, bytes]:
     rlist = [
-        process.stdout,
-        process.stderr,
+        fd for fd in (process.stdout, process.stderr) if fd
     ]  # rlist is a list of file descriptors to be monitored for read events
     wlist = (
-        [process.stdin] if input_bytes is not None else []
+        [process.stdin] if process.stdin and input_bytes is not None else []
     )  # wlist is a list of file descriptors to be monitored for write events
     stdout_buf = bytearray()
     stderr_buf = bytearray()
     start = time.time()
 
     # Function to handle file descriptors
-    def handle_fd(fd: IO[Any] | None, readlist: list[IO[Any] | None]) -> bytes:
+    def handle_fd(fd: IO[Any] | None, readlist: list[IO[Any]]) -> bytes:
         if fd and fd in readlist:
             read = os.read(fd.fileno(), 4096)
             if len(read) != 0:
@@ -166,12 +165,9 @@ def handle_io(
         #
         # Process stdin
         #
-        if process.stdin in writelist:
+        if process.stdin and process.stdin in writelist:
             if input_bytes:
                 try:
-                    if process.stdin is None:
-                        msg = "Process stdin is unexpectedly None"
-                        raise ClanError(msg)
                     written = os.write(process.stdin.fileno(), input_bytes)
                 except BrokenPipeError:
                     wlist.remove(process.stdin)
@@ -181,7 +177,7 @@ def handle_io(
                         wlist.remove(process.stdin)
                     process.stdin.flush()
                     process.stdin.close()
-            elif process.stdin:
+            else:
                 # Empty input: the command still waits for the end of it
                 wlist.remove(process.stdin)
                 process.stdin.close()

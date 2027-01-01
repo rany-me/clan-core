@@ -3,6 +3,7 @@
   imports = [
     ./nixos-facter.nix
     ./settings.nix
+    ./state.nix
     ./vars
   ];
 }

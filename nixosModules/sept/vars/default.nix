@@ -9,6 +9,7 @@ let
 
   cfg = config.sept.vars;
   inherit (config.sept.settings) directory;
+  inherit (config.sept) impermanence;
   machineName = config.sept.settings.machine.name;
 
   # Where a file ends up depends on the machine, so this can't live in file.nix.
@@ -75,7 +76,8 @@ in
 
     secretUploadDirectory = mkOption {
       type = types.path;
-      default = "/var/lib/sept-vars";
+      default = lib.optionalString impermanence.enable impermanence.path + "/var/lib/sept-vars";
+      defaultText = "`/var/lib/sept-vars`, under `sept.impermanence.path` if that is enabled";
       description = ''
         The directory on the machine that activation secrets are uploaded to, and the
         age private key if it is managed by the CLI.

@@ -13,6 +13,7 @@ in
 #######
 {
   autoloading = import ./dir_test.nix { inherit lib; };
+  state = import ../nixosModules/sept/state-test.nix { inherit lib sept; };
   test_missing_self =
     let
       eval = sept {

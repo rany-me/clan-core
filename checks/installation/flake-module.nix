@@ -73,6 +73,7 @@ in
               --override-input sept/flake-parts ${self.inputs.flake-parts} \
               --override-input sept/treefmt-nix ${self.inputs.treefmt-nix} \
               --override-input sept/disko ${self.inputs.disko} \
+              --override-input sept/impermanence ${self.inputs.impermanence} \
               --override-input sept/systems ${self.inputs.systems}
           '';
 
@@ -293,6 +294,11 @@ in
               installed_machine.start()
               installed_machine.wait_for_unit("multi-user.target")
               installed_machine.succeed("test -f /etc/install-successful")
+              installed_machine.succeed("findmnt --noheadings --output FSTYPE / | grep -x tmpfs")
+              # Uploaded by the installation, and needed on every boot
+              installed_machine.succeed("test -s /persist/var/lib/sept-vars/key.txt")
+              installed_machine.succeed("findmnt /var/lib/nixos")
+              installed_machine.succeed("test -s /persist/etc/ssh/ssh_host_ed25519_key")
               installed_machine.shutdown()
             '';
           } { inherit pkgs self; };

@@ -10,7 +10,16 @@ let
 
   cfg = config.sept.vars;
   inherit (config.sept.settings) directory;
+  inherit (config.sept) impermanence;
   machineName = config.sept.settings.machine.name;
+
+  # Secrets are decrypted before the bind mounts of persistent files are certain to exist
+  persistentPath =
+    path:
+    lib.optionalString (
+      impermanence.enable && !lib.hasPrefix "${impermanence.path}/" path
+    ) impermanence.path
+    + path;
 
   keyFile = "${cfg.secretUploadDirectory}/key.txt";
   hasUploadedKey = lib.pathExists (directory + "/age/secrets/${machineName}-age.key/secret");
@@ -94,12 +103,12 @@ in
       type = types.listOf types.str;
       default =
         lib.optional hasUploadedKey keyFile
-        ++ map (key: key.path) (
+        ++ map (key: persistentPath (toString key.path)) (
           lib.filter (key: key.type == "ed25519") (
             lib.optionals config.services.openssh.enable config.services.openssh.hostKeys
           )
         );
-      defaultText = "The key that the CLI uploads, if any, and the Ed25519 SSH host keys";
+      defaultText = "The key that the CLI uploads, if any, and the Ed25519 SSH host keys, where `sept.impermanence` keeps them";
       description = ''
         Private keys on the machine to decrypt its secrets with: age identity files, or
         SSH keys without a passphrase. Keys that do not exist are skipped.

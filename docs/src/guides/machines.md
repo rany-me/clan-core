@@ -9,7 +9,7 @@ Every directory in `machines/` is a machine named after it. Sept imports these f
 | `configuration.nix` | NixOS configuration |
 | `hardware-configuration.nix` | Hardware configuration of `nixos-generate-config` |
 | `facter.json` | Hardware report of [nixos-facter](https://github.com/nix-community/nixos-facter) |
-| `disko.nix` | Disk layout for [disko](https://github.com/nix-community/disko) |
+| `disko.nix` | Disk layout for [disko](https://github.com/nix-community/disko), see [State](state.md#disk-layout) |
 
 You can also define a machine, or add to one, with `machines.<name>` in `sept.nix`. It takes a NixOS module.
 

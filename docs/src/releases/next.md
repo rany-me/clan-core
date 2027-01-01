@@ -25,6 +25,23 @@ The SSH key for installations moves from `~/.config/clan` to `~/.config/sept`, o
 
 The sections below use the old names for what was removed.
 
+### Machines are impermanent by default
+
+The root file system must be a tmpfs, and only what [`sept.state`](../guides/state.md) declares survives a reboot. Sept imports [impermanence](https://github.com/nix-community/impermanence) for this.
+
+**If a machine has a persistent root file system**, its evaluation fails until you set:
+
+```nix
+sept.impermanence.enable = false;
+```
+
+If you already use impermanence:
+
+- Remove your own import of its module, or the options are declared twice
+- Move `environment.persistence` to `sept.state`, and drop what [Sept keeps by default](../guides/state.md#kept-by-default). A path in both fails the evaluation.
+- Set `sept.impermanence.path` if the state is not in `/persist`
+- `sept.vars.secretUploadDirectory` and the default of `sept.vars.age.identityPaths` are below that path now
+
 ### Removed services
 
 Sept no longer ships services, and the `clan.service` system is gone:

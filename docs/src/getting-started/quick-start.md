@@ -60,7 +60,7 @@ Every directory in `machines/` is a machine.
 }
 ```
 
-Without a key you cannot log in after the installation. Describe the disks in `machines/my-machine/disko.nix`, which is imported automatically. disko has [examples](https://github.com/nix-community/disko/tree/master/example).
+Without a key you cannot log in after the installation. Describe the disks in `machines/my-machine/disko.nix`, which is imported automatically. The root file system must be a tmpfs: start from the [layout in the state guide](../guides/state.md#disk-layout). The machine loses everything on reboot that [`sept.state`](../guides/state.md) does not declare.
 
 Nix only sees files that git tracks:
 

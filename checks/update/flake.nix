@@ -50,6 +50,9 @@
 
             networking.hostName = "machine";
 
+            # The root file system of qemu-vm.nix is a disk
+            sept.impermanence.enable = false;
+
             environment.etc."install-successful".text = "ok";
 
             # Pre-seed a switch inhibitor so the VM test can trigger a

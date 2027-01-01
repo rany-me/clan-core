@@ -26,7 +26,7 @@ def _find_extra_files_arg(cmd: list[Any]) -> Path | None:
 @pytest.mark.parametrize(
     ("secret_upload_dir", "expected_relative_path"),
     [
-        pytest.param(None, "var/lib/sept-vars", id="default"),
+        pytest.param(None, "persist/var/lib/sept-vars", id="default"),
         pytest.param("/custom/sept-secrets", "custom/sept-secrets", id="custom"),
     ],
 )

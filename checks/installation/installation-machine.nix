@@ -16,9 +16,8 @@
   # Disable system.checks to avoid rebuild mismatches in tests
   system.checks = lib.mkForce [ ];
 
-  # Default fs and bootloader
-  fileSystems."/".device = lib.mkDefault "/dev/vda";
-  fileSystems."/".fsType = lib.mkDefault "ext4";
+  # File systems and bootloader
+  fileSystems."/persist".neededForBoot = true;
   boot.loader.grub.device = lib.mkDefault "/dev/vda";
 
   networking.hostName = "test-install-machine";
@@ -73,6 +72,13 @@
     }
   '';
   disko.devices = {
+    nodev."/" = {
+      fsType = "tmpfs";
+      mountOptions = [
+        "mode=755"
+        "size=1G"
+      ];
+    };
     disk = {
       main = {
         type = "disk";
@@ -100,12 +106,20 @@
                 mountOptions = [ "umask=0077" ];
               };
             };
-            root = {
+            persist = {
+              size = "512M";
+              content = {
+                type = "filesystem";
+                format = "ext4";
+                mountpoint = "/persist";
+              };
+            };
+            nix = {
               size = "100%";
               content = {
                 type = "filesystem";
                 format = "ext4";
-                mountpoint = "/";
+                mountpoint = "/nix";
               };
             };
           };

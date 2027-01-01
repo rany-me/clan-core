@@ -9,7 +9,7 @@ from sept_lib.machines.machines import Machine
 from sept_lib.vars._types import GeneratorId, PerMachine, Shared
 from sept_lib.vars.get import VarNotFoundError, get_machine_var
 from sept_lib.vars.public_modules import in_repo as in_repo_mod
-from sept_lib.vars.secret_modules import sops
+from sept_lib.vars.secret_modules import age
 
 
 def test_cp_command_no_flake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -23,10 +23,10 @@ def test_cp_command_no_flake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 @pytest.mark.with_core
 def test_cp_command_simple(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Copying a public var to a machine that has not generated it yet yields the same value."""
-    flake = flake_with_sops
+    flake = flake_with_age
 
     machine1_config = flake.machines["machine1"] = create_test_machine_config()
     generator = machine1_config["sept"]["vars"]["generators"]["generator"]
@@ -64,10 +64,10 @@ def test_cp_command_simple(
 @pytest.mark.with_core
 def test_cp_command_secret(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Copying a secret var stores the source value for the destination machine."""
-    flake = flake_with_sops
+    flake = flake_with_age
 
     for machine in ["machine1", "machine2"]:
         config = flake.machines[machine] = create_test_machine_config()
@@ -101,7 +101,7 @@ def test_cp_command_secret(
     assert dest_value == src_value
 
     dest_key = GeneratorId(name="generator", placement=PerMachine("machine2"))
-    store = sops.SecretStore(flake_obj)
+    store = age.SecretStore(flake_obj)
     assert store.machine_has_access(dest_key, "my_secret", "machine2")
     assert not store.machine_has_access(dest_key, "my_secret", "machine1")
 
@@ -110,10 +110,10 @@ def test_cp_command_secret(
 @pytest.mark.with_core
 def test_cp_command_fails_if_dest_does_not_have_generator(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Copying fails if the destination machine does not have the generator."""
-    flake = flake_with_sops
+    flake = flake_with_age
 
     machine1_config = flake.machines["machine1"] = create_test_machine_config()
     generator = machine1_config["sept"]["vars"]["generators"]["generator"]
@@ -146,10 +146,10 @@ def test_cp_command_fails_if_dest_does_not_have_generator(
 @pytest.mark.with_core
 def test_cp_command_rejects_shared_var(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Copying a var shared by both machines is rejected and leaves the value untouched."""
-    flake = flake_with_sops
+    flake = flake_with_age
 
     machine1_config = flake.machines["machine1"] = create_test_machine_config()
     generator = machine1_config["sept"]["vars"]["generators"]["generator"]

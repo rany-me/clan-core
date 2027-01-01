@@ -392,7 +392,7 @@ class StoreBase(ABC):
         """Return the target directory path where secrets should be uploaded.
 
         This is the absolute path on the target machine where the secret store
-        expects files to be placed (e.g., /var/lib/sops-nix for sops backend).
+        expects files to be placed (e.g., /var/lib/sept-vars for the age backend).
         Used by install.py to construct the correct directory structure for
         nixos-anywhere's --extra-files.
         """

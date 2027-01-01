@@ -1,4 +1,4 @@
-# This file maps generators to sops.secrets
+# Maps generators to the secrets that are decrypted on the machine
 {
   lib ? import <nixpkgs/lib>,
   # Can be mocked for testing
@@ -36,13 +36,13 @@ let
       ) generators
     );
 
-  mapGeneratorsToSopsSecrets =
+  mapGeneratorsToSecrets =
     {
       directory,
       generators,
     }:
     let
-      getSecretPath = secret: "${directory}/vars/${secret.rel_dir}/${secret.name}/secret";
+      getSecretPath = secret: "${directory}/vars/${secret.rel_dir}/${secret.name}/secret.machines";
     in
     lib.listToAttrs (
       map (secret: {
@@ -57,13 +57,12 @@ let
             ;
           # builtins.path: aliased to override during unit-testing
           # Needed because it requires the file to exist at eval time
-          sopsFile = path {
+          source = path {
             name = lib.strings.sanitizeDerivationName "${secret.rel_dir}_${secret.name}";
             path = getSecretPath secret;
           };
-          format = "binary";
         };
       }) (builtins.filter (x: pathExists (getSecretPath x)) (extractSecretDefinitions generators))
     );
 in
-mapGeneratorsToSopsSecrets
+mapGeneratorsToSecrets

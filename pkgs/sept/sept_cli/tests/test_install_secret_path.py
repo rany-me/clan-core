@@ -26,29 +26,29 @@ def _find_extra_files_arg(cmd: list[Any]) -> Path | None:
 @pytest.mark.parametrize(
     ("secret_upload_dir", "expected_relative_path"),
     [
-        pytest.param(None, "var/lib/sops-nix", id="default"),
-        pytest.param("/custom/sops-secrets", "custom/sops-secrets", id="custom"),
+        pytest.param(None, "var/lib/sept-vars", id="default"),
+        pytest.param("/custom/sept-secrets", "custom/sept-secrets", id="custom"),
     ],
 )
-def test_sops_install_secret_path(
+def test_age_install_secret_path(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
     secret_upload_dir: str | None,
     expected_relative_path: str,
 ) -> None:
     """Verify secrets are placed at configured secretUploadDirectory for nixos-anywhere."""
-    config = flake_with_sops.machines["test_machine"] = create_test_machine_config()
+    config = flake_with_age.machines["test_machine"] = create_test_machine_config()
     if secret_upload_dir is not None:
-        config["sept"]["vars"]["sops"]["secretUploadDirectory"] = secret_upload_dir
+        config["sept"]["vars"]["secretUploadDirectory"] = secret_upload_dir
     generator = config["sept"]["vars"]["generators"]["my_generator"]
     generator["files"]["my_secret"]["secret"] = True
     generator["script"] = 'echo -n "test_secret_value" > "$out"/my_secret'
 
-    flake_with_sops.refresh()
-    monkeypatch.chdir(flake_with_sops.path)
-    cli.run(["vars", "generate", "--flake", str(flake_with_sops.path), "test_machine"])
+    flake_with_age.refresh()
+    monkeypatch.chdir(flake_with_age.path)
+    cli.run(["vars", "generate", "--flake", str(flake_with_age.path), "test_machine"])
 
-    machine = Machine(name="test_machine", flake=Flake(str(flake_with_sops.path)))
+    machine = Machine(name="test_machine", flake=Flake(str(flake_with_age.path)))
 
     verification_result: str | None = None
 

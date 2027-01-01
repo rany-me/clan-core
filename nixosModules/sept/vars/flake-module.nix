@@ -27,11 +27,11 @@
     {
       legacyPackages = {
         evalTests-vars-generator = import ./generator-test.nix { inherit lib pkgs; };
-        evalTests-generators-to-sops = import ./generators-to-sops-test.nix { inherit lib; };
+        evalTests-generators-to-secrets = import ./generators-to-secrets-test.nix { inherit lib; };
 
         # Run: nix build .#legacyPackages.x86_64-linux.evalCheck-vars-generator
         evalCheck-vars-generator = mkEvalCheck "vars-generator";
-        evalCheck-generators-to-sops = mkEvalCheck "generators-to-sops";
+        evalCheck-generators-to-secrets = mkEvalCheck "generators-to-secrets";
       };
     };
 }

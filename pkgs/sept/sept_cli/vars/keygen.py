@@ -3,8 +3,8 @@ import logging
 import sys
 from pathlib import Path
 
+from sept_cli.secrets.age import AgeKey, maybe_get_admin_public_keys
 from sept_cli.secrets.key import generate_key
-from sept_cli.secrets.sops import SopsKey, maybe_get_admin_public_keys
 from sept_cli.secrets.users import add_user
 from sept_lib.api.directory import get_sept_dir
 from sept_lib.flake import Flake  # noqa: TC002
@@ -13,10 +13,10 @@ from sept_lib.vars.keygen import get_user_or_default
 log = logging.getLogger(__name__)
 
 
-def _select_keys_interactive(pub_keys: list[SopsKey]) -> list[SopsKey]:
+def _select_keys_interactive(pub_keys: list[AgeKey]) -> list[AgeKey]:
     # let the user select which of the keys to use
     log.info("\nFound existing admin keys on this machine:")
-    selected_keys: list[SopsKey] = []
+    selected_keys: list[AgeKey] = []
     for i, key in enumerate(pub_keys):
         log.info(
             f"{i + 1}: type: {key.key_type}\n   pubkey: {key.pubkey}\n   source: {key.source}",
@@ -38,7 +38,7 @@ def _select_keys_interactive(pub_keys: list[SopsKey]) -> list[SopsKey]:
     return selected_keys
 
 
-def select_admin_keys(interactive: bool) -> list[SopsKey]:
+def select_admin_keys(interactive: bool) -> list[AgeKey]:
     """Pick existing admin keys of this machine, or generate a new age key."""
     pub_keys = maybe_get_admin_public_keys()
     if pub_keys:
@@ -77,7 +77,7 @@ def _create_secrets_user(
     user: str | None = None,
     force: bool = False,
 ) -> None:
-    """Initialize sops keys for vars."""
+    """Initialize age keys for vars."""
     user = get_user_or_default(user)
     add_user(
         sept_dir=sept_dir,

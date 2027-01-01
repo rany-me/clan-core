@@ -2,7 +2,7 @@
 
 Sept manages fleets of machines with Nix. This monorepo holds its packages, NixOS modules, CLI tools and tests.
 
-Sept is a fork of [Clan](https://clan.lol/) (`clan-core`), reduced to `lib.sept`, sops vars and machine deployment. It is developed independently.
+Sept is a fork of [Clan](https://clan.lol/) (`clan-core`), reduced to `lib.sept`, age-encrypted vars and machine deployment. It is developed independently.
 
 - **System deployment:** Build, install and update machines from one flake.
 - **Secrets:** Generation, encryption and deployment of keys and passwords.
@@ -12,5 +12,5 @@ Sept is a fork of [Clan](https://clan.lol/) (`clan-core`), reduced to `lib.sept`
 - [Quick start](docs/src/getting-started/quick-start.md)
 - [Managing secrets with vars](docs/src/guides/vars/intro-to-vars.md)
 - [Machines](docs/src/guides/machines.md)
-- [Encryption keys](docs/src/guides/vars/sops/secrets.md)
+- [Encryption keys](docs/src/guides/vars/age/secrets.md)
 - [Contributing](docs/src/guides/contributing/CONTRIBUTING.md)

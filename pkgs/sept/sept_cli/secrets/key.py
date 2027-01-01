@@ -1,7 +1,7 @@
 import logging
 
-from . import sops
-from .sops import (
+from . import age
+from .age import (
     default_admin_private_key_path,
     generate_private_key,
 )
@@ -9,8 +9,8 @@ from .sops import (
 log = logging.getLogger(__name__)
 
 
-def generate_key() -> sops.SopsKey:
-    """Generate a new age key and return it as a SopsKey.
+def generate_key() -> age.AgeKey:
+    """Generate a new age key and return it as a AgeKey.
 
     This function does not check if the key already exists.
     It will generate a new key every time it is called.
@@ -30,9 +30,9 @@ def generate_key() -> sops.SopsKey:
     log.info(
         f"Generated age private key at '{path}' for your user.\nPlease back it up on a secure location or you will lose access to your secrets.",
     )
-    return sops.SopsKey(
+    return age.AgeKey(
         pub_key,
         username="",
-        key_type=sops.KeyType.AGE,
+        key_type=age.KeyType.AGE,
         source=str(path),
     )

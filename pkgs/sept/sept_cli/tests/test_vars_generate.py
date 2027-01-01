@@ -5,7 +5,8 @@ import shutil
 from pathlib import Path
 
 import pytest
-from sept_cli.tests.age_keys import SopsSetup
+from sept_cli.secrets.age import get_recipients
+from sept_cli.tests.age_keys import AgeSetup
 from sept_cli.tests.fixtures_flakes import SeptFlake, create_test_machine_config
 from sept_cli.tests.helpers import cli
 from sept_cli.vars.check import check_vars
@@ -22,7 +23,7 @@ from sept_lib.vars.generator import (
 )
 from sept_lib.vars.list import get_machine_vars
 from sept_lib.vars.public_modules import in_repo
-from sept_lib.vars.secret_modules import sops
+from sept_lib.vars.secret_modules import age
 from sept_lib.vars.set import set_var
 
 
@@ -31,7 +32,7 @@ from sept_lib.vars.set import set_var
 @pytest.mark.usefixtures("sticky_flake_select")
 def test_generate_public_and_secret_vars(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Test generation of public and secret vars with dependencies.
 
@@ -55,7 +56,7 @@ def test_generate_public_and_secret_vars(
     - Regeneration with --regenerate updates all values
     - Regeneration with --regenerate --generator only updates specified generator
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     config = flake.machines["my_machine"] = create_test_machine_config()
     my_generator = config["sept"]["vars"]["generators"]["my_generator"]
@@ -148,11 +149,11 @@ def test_generate_public_and_secret_vars(
     )
     in_repo_store = in_repo.VarsStore(flake=flake_obj)
     assert not in_repo_store.exists(my_generator.key, "my_secret")
-    sops_store = sops.SecretStore(flake=flake_obj)
-    assert sops_store.exists(my_generator.key, "my_secret")
-    assert sops_store.get(my_generator.key, "my_secret").decode().startswith("secret")
-    assert sops_store.exists(dependent_generator.key, "my_secret")
-    secret_value = sops_store.get(dependent_generator.key, "my_secret").decode()
+    age_store = age.SecretStore(flake=flake_obj)
+    assert age_store.exists(my_generator.key, "my_secret")
+    assert age_store.get(my_generator.key, "my_secret").decode().startswith("secret")
+    assert age_store.exists(dependent_generator.key, "my_secret")
+    secret_value = age_store.get(dependent_generator.key, "my_secret").decode()
     assert secret_value.startswith("shared")
 
     assert "my_generator/my_value: public" in vars_text
@@ -194,7 +195,7 @@ def test_generate_public_and_secret_vars(
     # test stuff actually changed after regeneration
     public_value_new = get_machine_var(machine, "my_generator/my_value").printable_value
     assert public_value_new != public_value, "Value should change after regeneration"
-    secret_value_new = sops_store.get(dependent_generator.key, "my_secret").decode()
+    secret_value_new = age_store.get(dependent_generator.key, "my_secret").decode()
     assert secret_value_new != secret_value, (
         "Secret value should change after regeneration"
     )
@@ -228,7 +229,7 @@ def test_generate_public_and_secret_vars(
         "Shared value should change after regenerating my_shared_generator"
     )
     # test that the dependent generator is also regenerated (because it depends on my_shared_generator)
-    secret_value_after_regeneration = sops_store.get(
+    secret_value_after_regeneration = age_store.get(
         dependent_generator.key,
         "my_secret",
     ).decode()
@@ -250,8 +251,8 @@ def test_generate_public_and_secret_vars(
     # test that a dependent is generated on a clean slate even when no --regenerate is given
     # remove all generated vars
     in_repo_store.delete_store("my_machine")
-    sops_store.delete(shared_generator.key, "my_shared_value")
-    sops_store.delete_store("my_machine")
+    age_store.delete(shared_generator.key, "my_shared_value")
+    age_store.delete_store("my_machine")
     cli.run(
         [
             "vars",
@@ -269,10 +270,10 @@ def test_generate_public_and_secret_vars(
         "my_shared_generator/my_shared_value",
     ).printable_value
     assert shared_value_clean.startswith("shared"), "Shared value should be generated"
-    assert sops_store.exists(dependent_generator.key, "my_secret"), (
+    assert age_store.exists(dependent_generator.key, "my_secret"), (
         "Dependent generator's secret should be generated"
     )
-    secret_value_clean = sops_store.get(dependent_generator.key, "my_secret").decode()
+    secret_value_clean = age_store.get(dependent_generator.key, "my_secret").decode()
     assert secret_value_clean == shared_value_clean, (
         "Dependent generator's secret should match the shared value"
     )
@@ -280,11 +281,11 @@ def test_generate_public_and_secret_vars(
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
-def test_generate_shared_secret_sops(
+def test_generate_shared_secret_age(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
-    flake = flake_with_sops
+    flake = flake_with_age
 
     m1_config = flake.machines["machine1"] = create_test_machine_config()
     shared_generator = m1_config["sept"]["vars"]["generators"]["my_shared_generator"]
@@ -347,8 +348,8 @@ def test_generate_shared_secret_sops(
     ).stdout.strip()
     assert "vars: update via generator my_shared_generator (shared)" in commit_messages
 
-    m1_sops_store = sops.SecretStore(machine1.flake)
-    m2_sops_store = sops.SecretStore(machine2.flake)
+    m1_age_store = age.SecretStore(machine1.flake)
+    m2_age_store = age.SecretStore(machine2.flake)
     # Create generators with machine context for testing
     generator_m1 = Generator(
         key=GeneratorId(name="my_shared_generator", placement=Shared()),
@@ -359,31 +360,31 @@ def test_generate_shared_secret_sops(
         _flake=machine2.flake,
     )
 
-    assert m1_sops_store.exists(generator_m1.key, "my_shared_secret")
-    assert m1_sops_store.exists(generator_m1.key, "no_deploy_secret")
-    assert m2_sops_store.exists(generator_m2.key, "my_shared_secret")
-    assert m2_sops_store.exists(generator_m2.key, "no_deploy_secret")
-    assert m1_sops_store.machine_has_access(
+    assert m1_age_store.exists(generator_m1.key, "my_shared_secret")
+    assert m1_age_store.exists(generator_m1.key, "no_deploy_secret")
+    assert m2_age_store.exists(generator_m2.key, "my_shared_secret")
+    assert m2_age_store.exists(generator_m2.key, "no_deploy_secret")
+    assert m1_age_store.machine_has_access(
         generator_m1.key, "my_shared_secret", "machine1"
     )
-    assert m2_sops_store.machine_has_access(
+    assert m2_age_store.machine_has_access(
         generator_m2.key, "my_shared_secret", "machine2"
     )
-    assert not m1_sops_store.machine_has_access(
+    assert not m1_age_store.machine_has_access(
         generator_m1.key, "no_deploy_secret", "machine1"
     )
-    assert not m2_sops_store.machine_has_access(
+    assert not m2_age_store.machine_has_access(
         generator_m2.key, "no_deploy_secret", "machine2"
     )
 
     cli.run(["vars", "generate", "--flake", str(flake.path)])
     machine3 = Machine(name="machine3", flake=Flake(str(flake.path)))
-    m3_sops_store = sops.SecretStore(machine3.flake)
+    m3_age_store = age.SecretStore(machine3.flake)
     generator_m3 = Generator(
         key=GeneratorId(name="my_shared_generator", placement=Shared()),
         _flake=machine3.flake,
     )
-    assert not m3_sops_store.machine_has_access(
+    assert not m3_age_store.machine_has_access(
         generator_m3.key,
         "my_shared_secret",
         "machine3",
@@ -394,9 +395,9 @@ def test_generate_shared_secret_sops(
 @pytest.mark.with_core
 def test_generate_secret_for_multiple_machines(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
-    flake = flake_with_sops
+    flake = flake_with_age
 
     local_system = nix_config()["system"]
 
@@ -441,22 +442,22 @@ def test_generate_secret_for_multiple_machines(
     assert in_repo_store1.get(gen1.key, "my_value").decode() == "machine1\n"
     assert in_repo_store2.get(gen2.key, "my_value").decode() == "machine2\n"
     # check if secret vars have been created correctly
-    sops_store1 = sops.SecretStore(flake=flake_obj)
-    sops_store2 = sops.SecretStore(flake=flake_obj)
-    assert sops_store1.exists(gen1.key, "my_secret")
-    assert sops_store2.exists(gen2.key, "my_secret")
-    assert sops_store1.get(gen1.key, "my_secret").decode() == "machine1\n"
-    assert sops_store2.get(gen2.key, "my_secret").decode() == "machine2\n"
+    age_store1 = age.SecretStore(flake=flake_obj)
+    age_store2 = age.SecretStore(flake=flake_obj)
+    assert age_store1.exists(gen1.key, "my_secret")
+    assert age_store2.exists(gen2.key, "my_secret")
+    assert age_store1.get(gen1.key, "my_secret").decode() == "machine1\n"
+    assert age_store2.get(gen2.key, "my_secret").decode() == "machine2\n"
 
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
 def test_stdout_of_generate(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    flake_ = flake_with_sops
+    flake_ = flake_with_age
 
     config = flake_.machines["my_machine"] = create_test_machine_config()
     my_generator = config["sept"]["vars"]["generators"]["my_generator"]
@@ -529,32 +530,32 @@ def test_stdout_of_generate(
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
-def test_create_sops_age_secrets(
+def test_create_age_age_secrets(
     monkeypatch: pytest.MonkeyPatch,
     flake: SeptFlake,
 ) -> None:
     monkeypatch.chdir(flake.path)
     cli.run(["vars", "keygen", "--flake", str(flake.path), "--user", "user"])
     # check public key exists
-    assert (flake.path / "sops" / "users" / "user").is_dir()
+    assert (flake.path / "age" / "users" / "user").is_dir()
     # check private key exists
-    assert (flake.temporary_home / ".config" / "sops" / "age" / "keys.txt").is_file()
+    assert (flake.temporary_home / ".config" / "age" / "age" / "keys.txt").is_file()
     # it should still work, even if the keys already exist
-    shutil.rmtree(flake.path / "sops" / "users" / "user")
+    shutil.rmtree(flake.path / "age" / "users" / "user")
     cli.run(["vars", "keygen", "--flake", str(flake.path), "--user", "user"])
     # check public key exists
-    assert (flake.path / "sops" / "users" / "user").is_dir()
+    assert (flake.path / "age" / "users" / "user").is_dir()
 
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
-def test_sops_fix_commits_all_changes(
+def test_age_fix_commits_all_changes(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
-    sops_setup: SopsSetup,
+    flake_with_age: SeptFlake,
+    age_setup: AgeSetup,
 ) -> None:
     """Test that 'sept vars fix' commits all changes after a machine key changed."""
-    flake = flake_with_sops
+    flake = flake_with_age
 
     config = flake.machines["my_machine"] = create_test_machine_config()
     my_generator = config["sept"]["vars"]["generators"]["my_generator"]
@@ -566,23 +567,22 @@ def test_sops_fix_commits_all_changes(
     cli.run(["vars", "generate", "--flake", str(flake.path), "my_machine"])
 
     # As documented for a reinstalled host: write the new key, then fix
-    new_key = sops_setup.keys[1].pubkey
-    key_json = flake.path / "sops/machines/my_machine/key.json"
+    new_key = age_setup.keys[1].pubkey
+    key_json = flake.path / "age/machines/my_machine/key.json"
     key_json.write_text(json.dumps([{"publickey": new_key, "type": "age"}]))
     run(["git", "commit", "-am", "new machine key"])
     assert not check_vars("my_machine", Flake(str(flake.path)))
 
     cli.run(["vars", "fix", "--flake", str(flake.path), "my_machine"])
 
-    secret = flake.path / "vars/per-machine/my_machine/my_generator/my_secret/secret"
-    recipients = {
-        each["recipient"] for each in json.loads(secret.read_text())["sops"]["age"]
-    }
-    assert recipients == {sops_setup.keys[0].pubkey, new_key}
+    secret = flake.path / "vars/per-machine/my_machine/my_generator/my_secret"
+    recipients = get_recipients(secret)
+    assert {key.pubkey for key in recipients.users} == {age_setup.keys[0].pubkey}
+    assert {key.pubkey for key in recipients.machines} == {new_key}
     assert check_vars("my_machine", Flake(str(flake.path)))
 
     git_status = run(
-        ["git", "status", "--porcelain", "vars/", "sops/"],
+        ["git", "status", "--porcelain", "vars/", "age/"],
     ).stdout.strip()
     assert git_status == "", (
         f"Expected no uncommitted changes after 'sept vars fix', got:\n{git_status}"
@@ -591,19 +591,19 @@ def test_sops_fix_commits_all_changes(
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
-def test_sops_fix_skips_add_for_no_deploy_per_machine_secret(
+def test_age_fix_skips_add_for_no_deploy_per_machine_secret(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Test that fix() does not add machine access for per-machine secrets
     with deploy=False.
 
     Regression test: the fix() method previously only checked
     ``generator.share and not file.deploy``, so per-machine generators with
-    deploy=False would incorrectly have the machine key added as a SOPS
+    deploy=False would incorrectly have the machine key added as an age
     recipient by the elif branch.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     # Per-machine generator with deploy=False from the start
     config = flake.machines["machine1"] = create_test_machine_config()
@@ -635,9 +635,9 @@ def test_sops_fix_skips_add_for_no_deploy_per_machine_secret(
 
     # Also verify via the store API
     flake_obj = Flake(str(flake.path))
-    sops_store = sops.SecretStore(flake=flake_obj)
+    age_store = age.SecretStore(flake=flake_obj)
     generator_key = GeneratorId(name="my_gen", placement=PerMachine("machine1"))
-    assert not sops_store.machine_has_access(generator_key, "my_secret", "machine1"), (
+    assert not age_store.machine_has_access(generator_key, "my_secret", "machine1"), (
         "machine_has_access should return False after generate with deploy=False"
     )
 
@@ -662,13 +662,13 @@ def test_sops_fix_skips_add_for_no_deploy_per_machine_secret(
     assert not machine1_link.exists(), (
         "machine1 should still not have access after fix with deploy=False"
     )
-    assert not sops_store.machine_has_access(generator_key, "my_secret", "machine1"), (
+    assert not age_store.machine_has_access(generator_key, "my_secret", "machine1"), (
         "machine_has_access should still return False after fix with deploy=False"
     )
 
     # Working tree should be clean
     git_status = run(
-        ["git", "status", "--porcelain", "vars/", "sops/"],
+        ["git", "status", "--porcelain", "vars/", "age/"],
     ).stdout.strip()
     assert git_status == "", (
         f"Expected no uncommitted changes after 'sept vars fix', got:\n{git_status}"
@@ -679,15 +679,15 @@ def test_sops_fix_skips_add_for_no_deploy_per_machine_secret(
 @pytest.mark.with_core
 def test_binary_secret_roundtrip(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Binary secrets must survive set/get without corruption.
 
     Regression test: non-UTF-8 bytes were destroyed by lossy UTF-8 decoding
-    in the subprocess I/O layer, causing sops-encrypted binary secrets
+    in the subprocess I/O layer, causing age-encrypted binary secrets
     (e.g. LUKS keyfiles) to be silently corrupted on retrieval.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     config = flake.machines["my_machine"] = create_test_machine_config()
     my_generator = config["sept"]["vars"]["generators"]["my_generator"]
@@ -704,9 +704,9 @@ def test_binary_secret_roundtrip(
     set_var("my_machine", "my_generator/my_secret", binary_data, flake_obj)
 
     # Retrieve through the store and verify exact match
-    sops_store = sops.SecretStore(flake=flake_obj)
+    age_store = age.SecretStore(flake=flake_obj)
     generator_id = GeneratorId(name="my_generator", placement=PerMachine("my_machine"))
-    retrieved = sops_store.get(generator_id, "my_secret")
+    retrieved = age_store.get(generator_id, "my_secret")
 
     assert retrieved == binary_data, (
         f"Binary secret was corrupted during round-trip!\n"

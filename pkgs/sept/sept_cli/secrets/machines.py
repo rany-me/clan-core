@@ -3,12 +3,12 @@ from pathlib import Path
 
 from sept_lib.git import commit_files
 
-from . import secrets, sops
+from . import age, secrets
+from .age import write_key
 from .folders import (
-    sops_machines_folder,
+    age_machines_folder,
 )
 from .secrets import update_secrets
-from .sops import write_key
 
 
 def add_machine(
@@ -19,10 +19,10 @@ def add_machine(
     age_plugins: list[str],
     flake_dir: Path,
 ) -> None:
-    machine_path = sops_machines_folder(sept_dir) / name
+    machine_path = age_machines_folder(sept_dir) / name
     write_key(
         machine_path,
-        sops.SopsKey(pubkey, "", sops.KeyType.AGE, source=str(machine_path)),
+        age.AgeKey(pubkey, "", age.KeyType.AGE, source=str(machine_path)),
         overwrite=force,
     )
     paths = [machine_path]
@@ -42,8 +42,8 @@ def add_machine(
 
 
 def has_machine(sept_dir: Path, name: str) -> bool:
-    """Checks if a machine exists in the sops machines folder"""
-    return (sops_machines_folder(sept_dir) / name / "key.json").exists()
+    """Checks if a machine exists in the age machines folder"""
+    return (age_machines_folder(sept_dir) / name / "key.json").exists()
 
 
 def add_secret(
@@ -55,7 +55,7 @@ def add_secret(
 ) -> None:
     paths = secrets.allow_member(
         secrets.machines_folder(secret_path),
-        sops_machines_folder(sept_dir),
+        age_machines_folder(sept_dir),
         machine,
         age_plugins=age_plugins,
     )
@@ -72,7 +72,7 @@ def remove_machine(
     age_plugins: list[str],
     flake_dir: Path,
 ) -> None:
-    machine_path = sops_machines_folder(sept_dir) / name
+    machine_path = age_machines_folder(sept_dir) / name
     shutil.rmtree(machine_path)
     paths = [machine_path]
     paths.extend(

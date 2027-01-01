@@ -15,10 +15,10 @@ from sept_lib.vars.generate import (
 @pytest.mark.with_core
 def test_non_existing_dependency_raises_error(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Ensure that a generator with a non-existing dependency raises a clear error."""
-    flake = flake_with_sops
+    flake = flake_with_age
 
     config = flake.machines["my_machine"] = create_test_machine_config()
     my_generator = config["sept"]["vars"]["generators"]["my_generator"]
@@ -38,10 +38,10 @@ def test_non_existing_dependency_raises_error(
 @pytest.mark.with_core
 def test_generator_script_missing_output_file(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Ensure a clear error when a generator script doesn't produce a declared output file."""
-    flake = flake_with_sops
+    flake = flake_with_age
 
     config = flake.machines["my_machine"] = create_test_machine_config()
     my_generator = config["sept"]["vars"]["generators"]["my_generator"]
@@ -61,10 +61,10 @@ def test_generator_script_missing_output_file(
 @pytest.mark.with_core
 def test_generator_script_fails_with_nonzero_exit(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Ensure a clear error when a generator script exits with a non-zero status."""
-    flake = flake_with_sops
+    flake = flake_with_age
 
     config = flake.machines["my_machine"] = create_test_machine_config()
     my_generator = config["sept"]["vars"]["generators"]["my_generator"]
@@ -80,10 +80,10 @@ def test_generator_script_fails_with_nonzero_exit(
 @pytest.mark.with_core
 def test_circular_dependency_raises_error(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Ensure that circular dependencies between generators are caught."""
-    flake = flake_with_sops
+    flake = flake_with_age
 
     config = flake.machines["my_machine"] = create_test_machine_config()
     gen_a = config["sept"]["vars"]["generators"]["gen_a"]
@@ -106,10 +106,10 @@ def test_circular_dependency_raises_error(
 @pytest.mark.with_core
 def test_shared_vars_must_never_depend_on_machine_specific_vars(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Ensure that shared vars never depend on machine specific vars."""
-    flake = flake_with_sops
+    flake = flake_with_age
 
     config = flake.machines["my_machine"] = create_test_machine_config()
     my_generator = config["sept"]["vars"]["generators"]["my_generator"]
@@ -137,9 +137,9 @@ def test_shared_vars_must_never_depend_on_machine_specific_vars(
 @pytest.mark.with_core
 def test_fails_when_files_are_left_from_other_backend(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
-    flake = flake_with_sops
+    flake = flake_with_age
 
     config = flake.machines["my_machine"] = create_test_machine_config()
     my_secret_generator = config["sept"]["vars"]["generators"]["my_secret_generator"]
@@ -182,12 +182,12 @@ def test_fails_when_files_are_left_from_other_backend(
 @pytest.mark.with_core
 def test_shared_generator_conflicting_definition_raises_error(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Test that vars generation raises an error when two machines have different
     definitions for the same shared generator.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     # Create machine1 with a shared generator
     machine1_config = flake.machines["machine1"] = create_test_machine_config()
@@ -219,12 +219,12 @@ def test_shared_generator_conflicting_definition_raises_error(
 @pytest.mark.with_core
 def test_accessing_path_before_generate_shows_helpful_error(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Ensure that accessing .path of a var file that hasn't been generated yet
     produces an explicit error message telling the user to run 'sept machines update'.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     config = flake.machines["my_machine"] = create_test_machine_config()
     my_generator = config["sept"]["vars"]["generators"]["my_generator"]

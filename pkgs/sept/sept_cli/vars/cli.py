@@ -28,11 +28,11 @@ def register_parser(parser: argparse.ArgumentParser) -> None:
 
     keygen_parser = subparser.add_parser(
         "keygen",
-        help="initialize sops keys for vars",
+        help="initialize age keys for vars",
         epilog=(
             """
-This subcommand allows initializing sops keys for vars.
-This creates the file ~/.config/sops/age/keys.txt
+This subcommand allows initializing age keys for vars.
+This creates the file ~/.config/sept/age/keys.txt
 
              """
         ),
@@ -58,7 +58,7 @@ Examples:
   $ sept vars add-machine-key --force [MACHINE] [KEY]
   Will replace the key of the machine.
 
-For more detailed information, visit: {help_hyperlink("secrets", guides_url("guides/vars/sops/secrets"))}
+For more detailed information, visit: {help_hyperlink("secrets", guides_url("guides/vars/age/secrets"))}
         """
         ),
         formatter_class=HelpFormatter,
@@ -254,7 +254,7 @@ Examples:
   $ sept vars upload [MACHINE]
   Will upload secrets to a specific machine.
 
-For more detailed information, visit: {help_hyperlink("secrets", guides_url("guides/vars/sops/secrets"))}
+For more detailed information, visit: {help_hyperlink("secrets", guides_url("guides/vars/age/secrets"))}
         """
         ),
         formatter_class=HelpFormatter,

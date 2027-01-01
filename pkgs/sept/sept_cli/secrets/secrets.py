@@ -7,26 +7,24 @@ from pathlib import Path
 from sept_lib.errors import SeptError
 from sept_lib.git import commit_files
 
-from . import sops
-from .folders import (
-    list_objects,
-    sops_machines_folder,
-    sops_secrets_folder,
-    sops_users_folder,
-)
-from .sops import (
+from . import age
+from .age import (
+    USERS_FILE,
+    Recipients,
     decrypt_file,
-    decrypt_file_raw,
     encrypt_file,
     read_keys,
     update_keys,
 )
+from .folders import (
+    age_machines_folder,
+    age_secrets_folder,
+    age_users_folder,
+    list_objects,
+)
 from .types import VALID_SECRET_NAME
 
 log = logging.getLogger(__name__)
-
-# A secret must keep at least one key after a member is removed
-MIN_KEYS_FOR_MEMBER_REMOVAL = 2
 
 
 def list_generators_secrets(generators_path: Path) -> list[Path]:
@@ -69,7 +67,7 @@ def update_secrets(
     filter_secrets: Callable[[Path], bool] = lambda _: True,
 ) -> list[Path]:
     changed_files = []
-    secret_paths = [sops_secrets_folder(flake_dir) / s for s in list_secrets(flake_dir)]
+    secret_paths = [age_secrets_folder(flake_dir) / s for s in list_secrets(flake_dir)]
     secret_paths.extend(list_vars_secrets(flake_dir))
 
     for path in secret_paths:
@@ -96,7 +94,7 @@ def cleanup_dangling_symlinks(folder: Path) -> list[Path]:
     return removed
 
 
-def collect_keys_for_type(folder: Path) -> set[sops.SopsKey]:
+def collect_keys_for_type(folder: Path) -> set[age.AgeKey]:
     if not folder.exists():
         return set()
     keys = set()
@@ -116,7 +114,7 @@ def collect_keys_for_type(folder: Path) -> set[sops.SopsKey]:
             continue
         for key in read_keys(target):
             keys.add(
-                sops.SopsKey(
+                age.AgeKey(
                     pubkey=key.pubkey,
                     username=p.name,
                     key_type=key.key_type,
@@ -126,11 +124,11 @@ def collect_keys_for_type(folder: Path) -> set[sops.SopsKey]:
     return keys
 
 
-def collect_keys_for_path(path: Path) -> set[sops.SopsKey]:
-    keys = set()
-    keys.update(collect_keys_for_type(path / "machines"))
-    keys.update(collect_keys_for_type(path / "users"))
-    return keys
+def collect_keys_for_path(path: Path) -> Recipients:
+    return Recipients(
+        users=frozenset(collect_keys_for_type(path / "users")),
+        machines=frozenset(collect_keys_for_type(path / "machines")),
+    )
 
 
 def encrypt_secret(
@@ -148,7 +146,7 @@ def encrypt_secret(
     if add_users is None:
         add_users = []
 
-    admin_keys = sops.ensure_admin_public_keys(sept_dir)
+    admin_keys = age.ensure_admin_public_keys(sept_dir)
 
     if not admin_keys:
         msg = (
@@ -160,7 +158,7 @@ def encrypt_secret(
     username = next(iter(admin_keys)).username
 
     # encrypt_secret can be called before the secret has been created
-    # so don't try to call sops.update_keys on a non-existent file:
+    # so don't try to call age.update_keys on a non-existent file:
     do_update_keys = False
 
     files_to_commit = []
@@ -168,7 +166,7 @@ def encrypt_secret(
         files_to_commit.extend(
             allow_member(
                 users_folder(secret_path),
-                sops_users_folder(sept_dir),
+                age_users_folder(sept_dir),
                 user,
                 age_plugins,
                 do_update_keys,
@@ -179,36 +177,35 @@ def encrypt_secret(
         files_to_commit.extend(
             allow_member(
                 machines_folder(secret_path),
-                sops_machines_folder(sept_dir),
+                age_machines_folder(sept_dir),
                 machine,
                 age_plugins,
                 do_update_keys,
             ),
         )
 
-    recipient_keys = collect_keys_for_path(secret_path)
+    recipients = collect_keys_for_path(secret_path)
 
-    if not admin_keys <= recipient_keys:
-        recipient_keys.update(admin_keys)
-
+    if not admin_keys <= recipients.users:
         files_to_commit.extend(
             allow_member(
                 users_folder(secret_path),
-                sops_users_folder(sept_dir),
+                age_users_folder(sept_dir),
                 username,
                 age_plugins,
                 do_update_keys,
             ),
         )
 
-    secret_path = secret_path / "secret"
-    encrypt_file(secret_path, value, sorted(recipient_keys), age_plugins)
-    files_to_commit.append(secret_path)
+        recipients = collect_keys_for_path(secret_path)
+
+    content = value.encode() if isinstance(value, str) else value
+    files_to_commit.extend(encrypt_file(secret_path, content, recipients, age_plugins))
     if git_commit:
         commit_files(
             files_to_commit,
             flake_dir,
-            f"secrets: update {secret_path.parent.name}",
+            f"secrets: update {secret_path.name}",
         )
 
 
@@ -276,10 +273,8 @@ def disallow_member(
         msg += list_directory(group_folder)
         raise SeptError(msg)
 
-    keys = collect_keys_for_path(group_folder.parent)
-
-    if len(keys) < MIN_KEYS_FOR_MEMBER_REMOVAL:
-        msg = f"Cannot remove {name} from {group_folder.parent.name}. No keys would be left."
+    if group_folder.name == "users" and len(list(group_folder.iterdir())) == 1:
+        msg = f"Cannot remove {name} from {group_folder.parent.name}. No user could decrypt it."
         raise SeptError(msg)
     target.unlink()
 
@@ -301,41 +296,28 @@ def disallow_member(
 
 
 def has_secret(secret_path: Path) -> bool:
-    return (secret_path / "secret").exists()
+    return (secret_path / USERS_FILE).exists()
 
 
 def list_secrets(
     flake_dir: Path,
     filter_fn: Callable[[str], bool] | None = None,
 ) -> list[str]:
-    path = sops_secrets_folder(flake_dir)
+    path = age_secrets_folder(flake_dir)
 
     def validate(name: str) -> bool:
         return (
             VALID_SECRET_NAME.match(name) is not None
-            and has_secret(sops_secrets_folder(flake_dir) / name)
+            and has_secret(age_secrets_folder(flake_dir) / name)
             and (filter_fn is None or filter_fn(name) is True)
         )
 
     return list_objects(path, validate)
 
 
-def decrypt_secret(secret_path: Path, age_plugins: list[str]) -> str:
-    # lopter(2024-10): I can't think of a good way to ensure that we have the
-    # private key for the secret. I mean we could collect all private keys we
-    # could find and then make sure we have the one for the secret, but that
-    # seems complicated for little ux gain?
-    path = secret_path / "secret"
+def decrypt_secret(secret_path: Path, age_plugins: list[str]) -> bytes:
+    path = secret_path / USERS_FILE
     if not path.exists():
         msg = f"Secret '{secret_path!s}' does not exist"
         raise SeptError(msg)
     return decrypt_file(path, age_plugins=age_plugins)
-
-
-def decrypt_secret_raw(secret_path: Path, age_plugins: list[str]) -> bytes:
-    """Decrypt a secret and return the raw bytes without lossy UTF-8 conversion."""
-    path = secret_path / "secret"
-    if not path.exists():
-        msg = f"Secret '{secret_path!s}' does not exist"
-        raise SeptError(msg)
-    return decrypt_file_raw(path, age_plugins=age_plugins)

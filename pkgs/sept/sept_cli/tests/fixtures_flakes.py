@@ -294,11 +294,11 @@ def flake(
 
 
 @pytest.fixture
-def flake_with_sops(
+def flake_with_age(
     flake: SeptFlake,
-    sops_setup: age_keys.SopsSetup,
+    age_setup: age_keys.AgeSetup,
 ) -> SeptFlake:
-    sops_setup.init(flake.path)
+    age_setup.init(flake.path)
     return flake
 
 

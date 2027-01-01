@@ -12,7 +12,7 @@ from sept_lib.ssh.remote import Remote
 
 if TYPE_CHECKING:
     from sept_lib.vars.public_modules.in_repo import VarsStore
-    from sept_lib.vars.secret_modules.sops import SecretStore
+    from sept_lib.vars.secret_modules.age import SecretStore
 
 log = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ class Machine:
 
     @cached_property
     def secret_vars_store(self) -> "SecretStore":
-        from sept_lib.vars.secret_modules.sops import SecretStore  # noqa: PLC0415
+        from sept_lib.vars.secret_modules.age import SecretStore  # noqa: PLC0415
 
         return SecretStore(flake=self.flake)
 

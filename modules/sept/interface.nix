@@ -30,7 +30,7 @@ in
       description = ''
         The directory containing the sept.
 
-        This is where `machines/`, `vars/`, `sops/` and `inventory.json` are looked up.
+        This is where `machines/`, `vars/`, `age/` and `inventory.json` are looked up.
       '';
     };
 

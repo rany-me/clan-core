@@ -1,13 +1,12 @@
 import dataclasses
 import enum
+import hashlib
 import json
 import logging
 import os
 import re
-import shutil
 import subprocess
 from collections.abc import Iterable
-from contextlib import suppress
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
@@ -20,7 +19,7 @@ from sept_lib.flake import Flake
 from sept_lib.nix import nix_command, nix_shell
 from sept_lib.nix_selectors import secrets_age_plugins
 
-from .folders import sops_users_folder
+from .folders import age_users_folder
 
 AGE_RECIPIENT_REGEX = re.compile(r"^.*((age1|ssh-(rsa|ed25519) ).*?)(\s|$)")
 
@@ -39,7 +38,7 @@ class KeyType(enum.Enum):
             return cls.__members__.get(value.upper())
         return None
 
-    def collect_public_keys(self) -> list["SopsKey"]:
+    def collect_public_keys(self) -> list["AgeKey"]:
         keyring = []
 
         def maybe_read_from_path(key_path: Path) -> None:
@@ -55,7 +54,7 @@ class KeyType(enum.Enum):
                         )
 
                         keyring.append(
-                            SopsKey(
+                            AgeKey(
                                 pubkey=public_key,
                                 username="",
                                 key_type=self,
@@ -71,44 +70,41 @@ class KeyType(enum.Enum):
             except OSError as ex:
                 log.warning(f"Could not read age keys from {key_path}", exc_info=ex)
 
-        if keys := os.environ.get("SOPS_AGE_KEY"):
-            # SOPS_AGE_KEY is fed into age.ParseIdentities by Sops, and
-            # reads identities line by line. See age/keysource.go in
-            # Sops, and age/parse.go in Age.
+        if keys := os.environ.get("SEPT_AGE_KEY"):
+            # age reads identities line by line, see parse.go in age.
             content = keys.strip()
 
             try:
                 for public_key in get_public_age_keys(content):
                     log.debug(
                         f"Found age public key from a private key "
-                        f"in the environment (SOPS_AGE_KEY): {public_key}",
+                        f"in the environment (SEPT_AGE_KEY): {public_key}",
                     )
 
                     keyring.append(
-                        SopsKey(
+                        AgeKey(
                             pubkey=public_key,
                             username="",
                             key_type=self,
-                            source="SOPS_AGE_KEY",
+                            source="SEPT_AGE_KEY",
                         ),
                     )
             except SeptError as e:
-                error_msg = "Failed to read age keys from SOPS_AGE_KEY"
+                error_msg = "Failed to read age keys from SEPT_AGE_KEY"
                 raise SeptError(error_msg) from e
 
-        # Sops will try every location, see age/keysource.go
-        elif key_path := os.environ.get("SOPS_AGE_KEY_FILE"):
+        elif key_path := os.environ.get("SEPT_AGE_KEY_FILE"):
             maybe_read_from_path(Path(key_path))
         else:
-            maybe_read_from_path(user_config_dir() / "sops/age/keys.txt")
+            maybe_read_from_path(user_config_dir() / "age/age/keys.txt")
 
         return keyring
 
 
 @dataclasses.dataclass(frozen=True, order=True)
-class SopsKey:
+class AgeKey:
     pubkey: str
-    # Two SopsKey are considered equal even
+    # Two AgeKey are considered equal even
     # if they don't have the same username:
     username: str = dataclasses.field(compare=False)
     key_type: KeyType
@@ -126,56 +122,40 @@ class SopsKey:
         return f"({self.key_type.name}) {self.pubkey} (source: {self.source})"
 
     @classmethod
-    def load_dir(cls, folder: Path) -> set["SopsKey"]:
+    def load_dir(cls, folder: Path) -> set["AgeKey"]:
         """Load from the file named `keys.json` in the given directory."""
         return read_keys(folder)
 
     @classmethod
-    def collect_public_keys(cls) -> list["SopsKey"]:
+    def collect_public_keys(cls) -> list["AgeKey"]:
         result = []
         for key_type in KeyType:
             result.extend(key_type.collect_public_keys())
         return result
 
 
-class ExitStatus(enum.IntEnum):  # see: cmd/sops/codes/codes.go
-    ERROR_GENERIC = 1
-    COULD_NOT_READ_INPUT_FILE = 2
-    COULD_NOT_WRITE_OUTPUT_FILE = 3
-    ERROR_DUMPING_TREE = 4
-    ERROR_READING_CONFIG = 5
-    ERROR_INVALID_KMS_ENCRYPTION_CONTEXT_FORMAT = 6
-    ERROR_INVALID_SET_FORMAT = 7
-    ERROR_CONFLICTING_PARAMETERS = 8
-    ERROR_ENCRYPTING_MAC = 21
-    ERROR_ENCRYPTING_TREE = 23
-    ERROR_DECRYPTING_MAC = 24
-    ERROR_DECRYPTING_TREE = 25
-    CANNOT_CHANGE_KEYS_FROM_NON_EXISTENT_FILE = 49
-    MAC_MISMATCH = 51
-    MAC_NOT_FOUND = 52
-    CONFIG_FILE_NOT_FOUND = 61
-    KEYBOARD_INTERRUPT = 85
-    INVALID_TREE_PATH_FORMAT = 91
-    NEED_AT_LEAST_ONE_DOCUMENT = 92
-    NO_FILE_SPECIFIED = 100
-    COULD_NOT_RETRIEVE_KEY = 128
-    NO_ENCRYPTION_KEY_FOUND = 111
-    DUPLICATE_DECRYPTION_KEY_TYPE = 112
-    FILE_HAS_NOT_BEEN_MODIFIED = 200
-    NO_EDITOR_FOUND = 201
-    FAILED_TO_COMPARE_VERSIONS = 202
-    FILE_ALREADY_ENCRYPTED = 203
+@dataclasses.dataclass(frozen=True)
+class Recipients:
+    """The keys a secret is encrypted for.
 
-    @classmethod
-    def parse(cls, code: int) -> "ExitStatus | None":
-        return ExitStatus(code) if code in ExitStatus else None
+    The two groups get a file each. age refuses to encrypt one file for both
+    post-quantum and classic keys, and while users may have either, the SSH host
+    key of a machine is always classic.
+    """
+
+    users: frozenset[AgeKey] = frozenset()
+    machines: frozenset[AgeKey] = frozenset()
+
+    def __sub__(self, other: "Recipients") -> set[AgeKey]:
+        """Keys that are missing from the same group of the other."""
+        return {*(self.users - other.users), *(self.machines - other.machines)}
 
 
-class Operation(enum.StrEnum):
-    DECRYPT = "decrypt"
-    ENCRYPT = "encrypt"
-    UPDATE_KEYS = "updatekeys"
+# In the directory of a secret:
+USERS_FILE = "secret"
+MACHINES_FILE = "secret.machines"
+# age files do not reveal whom they are encrypted for
+RECIPIENTS_FILE = "recipients.json"
 
 
 def load_age_plugins(flake: Flake) -> list[str]:
@@ -191,71 +171,23 @@ def load_age_plugins(flake: Flake) -> list[str]:
     raise SeptError(msg)
 
 
-def sops_run(
-    call: Operation,
-    secret_path: Path,
-    public_keys: Iterable[SopsKey],
-    age_plugins: list[str],
-    run_opts: RunOpts | None = None,
-) -> tuple[int, str, bytes]:
-    """Call the sops binary for the given operation."""
-    # louis(2024-11-19): I regrouped the call into the sops binary into this
-    # one place because calling into sops needs to be done with a carefully
-    # setup context, and I don't feel good about the idea of having that logic
-    # exist in multiple places.
-    sops_cmd = ["sops"]
-    environ = os.environ.copy()
-    with NamedTemporaryFile(delete=False, mode="w") as manifest:
-        if call == Operation.DECRYPT:
-            sops_cmd.append("decrypt")
-        else:
-            sops_cmd.extend(["--config", manifest.name])
+def age_run(args: list[str], age_plugins: list[str], opts: RunOpts) -> bytes:
+    """Run age with the plugins on its PATH."""
+    # Separate nixpkgs packages from flake references
+    nixpkgs_plugins = [p for p in age_plugins if "#" not in p]
+    flake_refs = [p for p in age_plugins if "#" in p]
 
-            keys = [key.pubkey for key in public_keys]
-            rules = {"creation_rules": [{"key_groups": [{"age": keys}]}]}
-            json.dump(rules, manifest, indent=2)
-            manifest.flush()
+    cmd = nix_shell(["age", *nixpkgs_plugins], ["age", *args])
 
-            if call == Operation.ENCRYPT:
-                # Remove SOPS env vars used to specify public keys to force
-                # sops to use our config file [1]; so that the file gets
-                # encrypted with our keys and not something leaking out of
-                # the environment.
-                #
-                # [1]: https://github.com/getsops/sops/blob/8c567aa8a7cf4802e251e87efc84a1c50b69d4f0/cmd/sops/main.go#L2229
-                for var in os.environ:
-                    if var.startswith("SOPS_") and var not in {  # allowed:
-                        "SOPS_AGE_KEY",
-                        "SOPS_AGE_KEY_FILE",
-                    }:
-                        del environ[var]
-                sops_cmd.extend(["encrypt", "--in-place"])
-            elif call == Operation.UPDATE_KEYS:
-                sops_cmd.extend(["updatekeys", "--yes"])
-        sops_cmd.append(str(secret_path))
-
-        # Separate nixpkgs packages from flake references
-        nixpkgs_plugins = [p for p in age_plugins if "#" not in p]
-        flake_refs = [p for p in age_plugins if "#" in p]
-
-        cmd = nix_shell(["sops", *nixpkgs_plugins], sops_cmd)
-
-        # Wrap with nix shell for flake refs if needed
-        if flake_refs and not os.environ.get("IN_NIX_SANDBOX"):
-            cmd = [
-                *nix_command(["shell", "--inputs-from", str(runtime_deps_flake())]),
-                *flake_refs,
-                "-c",
-                *cmd,
-            ]
-
-        opts = (
-            dataclasses.replace(run_opts, env=environ)
-            if run_opts
-            else RunOpts(env=environ)
-        )
-        p = run(cmd, opts)
-        return p.returncode, p.stdout, p.stdout_raw
+    # Wrap with nix shell for flake refs if needed
+    if flake_refs and not os.environ.get("IN_NIX_SANDBOX"):
+        cmd = [
+            *nix_command(["shell", "--inputs-from", str(runtime_deps_flake())]),
+            *flake_refs,
+            "-c",
+            *cmd,
+        ]
+    return run(cmd, opts).stdout_raw
 
 
 def get_public_age_keys(contents: str) -> set[str]:
@@ -336,14 +268,14 @@ def generate_private_key(out_file: Path | None = None) -> tuple[str, str]:
             out_file.touch(mode=0o600)
             out_file.write_text(res)
     except subprocess.CalledProcessError as e:
-        msg = "Failed to generate private sops key"
+        msg = "Failed to generate private age key"
         raise SeptError(msg) from e
     else:
         return private_key, pubkey
 
 
-def maybe_get_user(flake_dir: Path, keys: set[SopsKey]) -> set[SopsKey] | None:
-    folder = sops_users_folder(flake_dir)
+def maybe_get_user(flake_dir: Path, keys: set[AgeKey]) -> set[AgeKey] | None:
+    folder = age_users_folder(flake_dir)
 
     if folder.exists():
         for user in folder.iterdir():
@@ -353,7 +285,7 @@ def maybe_get_user(flake_dir: Path, keys: set[SopsKey]) -> set[SopsKey] | None:
             user_keys = read_keys(user)
             if len(keys.intersection(user_keys)):
                 return {
-                    SopsKey(key.pubkey, user.name, key.key_type, key.source)
+                    AgeKey(key.pubkey, user.name, key.key_type, key.source)
                     for key in user_keys
                 }
 
@@ -361,14 +293,14 @@ def maybe_get_user(flake_dir: Path, keys: set[SopsKey]) -> set[SopsKey] | None:
 
 
 def default_admin_private_key_path() -> Path:
-    raw_path = os.environ.get("SOPS_AGE_KEY_FILE")
+    raw_path = os.environ.get("SEPT_AGE_KEY_FILE")
     if raw_path:
         return Path(raw_path)
-    return user_config_dir() / "sops" / "age" / "keys.txt"
+    return user_config_dir() / "age" / "age" / "keys.txt"
 
 
-def maybe_get_admin_public_keys() -> list[SopsKey] | None:
-    keyring = SopsKey.collect_public_keys()
+def maybe_get_admin_public_keys() -> list[AgeKey] | None:
+    keyring = AgeKey.collect_public_keys()
 
     if len(keyring) == 0:
         return None
@@ -376,22 +308,22 @@ def maybe_get_admin_public_keys() -> list[SopsKey] | None:
     return keyring
 
 
-def ensure_admin_public_keys(flake_dir: Path) -> set[SopsKey]:
+def ensure_admin_public_keys(flake_dir: Path) -> set[AgeKey]:
     keys = maybe_get_admin_public_keys()
 
     if not keys:
-        msg = "No SOPS key found. Please generate one with `sept vars keygen`."
+        msg = "No age key found. Please generate one with `sept vars keygen`."
         raise SeptError(msg)
 
     user_keys = maybe_get_user(flake_dir, set(keys))
 
     if not user_keys:
         msg = (
-            f"We could not figure out which Sept secrets user you are with the SOPS keys we found:\n"
+            f"We could not figure out which Sept secrets user you are with the age keys we found:\n"
             f"- {'\n- '.join(f'{key.key_type.name.lower()}: {key.pubkey}' for key in keys)}\n\n"
-            f"Please ensure you have created a Sept secrets user and added one of your SOPS keys\n"
+            f"Please ensure you have created a Sept secrets user and added one of your age keys\n"
             f"to that user.\n"
-            f"For more information, see: {guides_url('guides/vars/sops/secrets#add-your-public-keys')}"
+            f"For more information, see: {guides_url('guides/vars/age/secrets#add-your-public-keys')}"
         )
         raise SeptError(msg)
 
@@ -400,112 +332,130 @@ def ensure_admin_public_keys(flake_dir: Path) -> set[SopsKey]:
 
 def update_keys(
     secret_path: Path,
-    keys: Iterable[SopsKey],
+    recipients: Recipients,
     age_plugins: list[str],
 ) -> list[Path]:
-    secret_path = secret_path / "secret"
-    error_msg = f"Could not update keys for {secret_path}"
+    """Encrypt a secret again if it is not encrypted for exactly these keys."""
+    if get_recipients(secret_path) == recipients:
+        return []
+    content = decrypt_file(secret_path / USERS_FILE, age_plugins)
+    return encrypt_file(secret_path, content, recipients, age_plugins)
 
-    rc, _, _ = sops_run(
-        Operation.UPDATE_KEYS,
-        secret_path,
-        keys,
-        run_opts=RunOpts(log=Log.BOTH, error_msg=error_msg),
-        age_plugins=age_plugins,
+
+def _encrypt(content: bytes, keys: Iterable[AgeKey], age_plugins: list[str]) -> bytes:
+    # Armored, as git and its diffs handle text better
+    args = ["--encrypt", "--armor"]
+    for key in sorted(keys):
+        args.extend(["--recipient", key.pubkey])
+    # Not logged: age warns about every file for a classic key
+    opts = RunOpts(
+        input=content,
+        sensitive_input=True,
+        log=Log.NONE,
+        error_msg="Could not encrypt the secret",
     )
-    was_modified = ExitStatus.parse(rc) != ExitStatus.FILE_HAS_NOT_BEEN_MODIFIED
-    return [secret_path] if was_modified else []
+    return age_run(args, age_plugins, opts)
+
+
+def _write_atomic(path: Path, content: bytes) -> None:
+    with NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(content)
+    tmp_path = Path(tmp.name)
+    tmp_path.chmod(0o644)
+    tmp_path.rename(path)
 
 
 def encrypt_file(
     secret_path: Path,
-    content: str | bytes,
-    pubkeys: list[SopsKey],
+    content: bytes,
+    recipients: Recipients,
     age_plugins: list[str],
-) -> None:
-    folder = secret_path.parent
-    folder.mkdir(parents=True, exist_ok=True)
+) -> list[Path]:
+    """Write the files of a secret and return the ones that changed."""
+    if not recipients.users:
+        msg = f"Cannot encrypt {secret_path}: no user could decrypt it"
+        raise SeptError(msg)
 
-    # lopter(2024-11-19): imo NamedTemporaryFile does RAII wrong since it
-    # creates the file in __init__, when really it should be created in
-    # __enter__ (that is in Python __enter__ is actually __init__ from a RAII
-    # perspective, and __init__ should just be thought off as syntax sugar to
-    # capture extra context), and now the linter is unhappy so hush it. Note
-    # that if NamedTemporaryFile created the file in __enter__ then we'd have
-    # to change exception handling:
-    try:
-        source = NamedTemporaryFile(dir="/dev/shm", delete=False)  # noqa: SIM115
-    except (FileNotFoundError, PermissionError):
-        source = NamedTemporaryFile(delete=False)  # noqa: SIM115
-    try:  # swap the secret:
-        with source:
-            source.file.write(content.encode() if isinstance(content, str) else content)
-        sops_run(
-            Operation.ENCRYPT,
-            Path(source.name),
-            pubkeys,
-            run_opts=RunOpts(log=Log.BOTH),
-            age_plugins=age_plugins,
-        )
-        # atomic copy of the encrypted file
-        with NamedTemporaryFile(dir=folder, delete=False) as dest:
-            shutil.copyfile(source.name, dest.name)
-            Path(dest.name).rename(secret_path)
-    finally:
-        with suppress(OSError):
-            Path(source.name).unlink()
+    # Encrypt everything before replacing anything
+    files: dict[str, bytes] = {}
+    manifest = {}
+    for name, keys in (
+        (MACHINES_FILE, recipients.machines),
+        (USERS_FILE, recipients.users),
+    ):
+        if not keys:
+            continue
+        files[name] = _encrypt(content, keys, age_plugins)
+        manifest[name] = {
+            "recipients": sorted(key.pubkey for key in keys),
+            "sha256": hashlib.sha256(files[name]).hexdigest(),
+        }
+    files[RECIPIENTS_FILE] = (json.dumps(manifest, indent=2) + "\n").encode()
+
+    secret_path.mkdir(parents=True, exist_ok=True)
+    for name, data in files.items():
+        _write_atomic(secret_path / name, data)
+    changed = [secret_path / name for name in files]
+
+    machines_file = secret_path / MACHINES_FILE
+    if not recipients.machines and machines_file.exists():
+        machines_file.unlink()
+        changed.append(machines_file)
+    return changed
 
 
-def decrypt_file(secret_path: Path, age_plugins: list[str]) -> str:
-    # decryption uses private keys from the environment or default paths:
-    no_public_keys_needed: list[SopsKey] = []
-
-    _, stdout, _ = sops_run(
-        Operation.DECRYPT,
-        secret_path,
-        no_public_keys_needed,
-        run_opts=RunOpts(error_msg=f"Could not decrypt {secret_path}"),
-        age_plugins=age_plugins,
+def decrypt_file(path: Path, age_plugins: list[str]) -> bytes:
+    """Decrypt a file with the private keys of the admin."""
+    opts = RunOpts(
+        error_msg=f"Could not decrypt {path}",
+        # Plugins ask for a PIN on the terminal
+        needs_user_terminal=True,
     )
-    return stdout
+    if keys := os.environ.get("SEPT_AGE_KEY"):
+        identity = "-"
+        opts.input = keys.encode()
+        opts.sensitive_input = True
+    else:
+        identity = str(default_admin_private_key_path())
+    return age_run(["--decrypt", "--identity", identity, str(path)], age_plugins, opts)
 
 
-def decrypt_file_raw(secret_path: Path, age_plugins: list[str]) -> bytes:
-    """Decrypt a sops-encrypted file and return the raw bytes.
+def get_recipients(secret_path: Path) -> Recipients:
+    """Read which keys a secret is encrypted for.
 
-    Unlike decrypt_file(), this preserves binary content without lossy
-    UTF-8 round-tripping.
+    A file that is not the one that was recorded, say after a bad merge, counts
+    as encrypted for nobody. So `sept vars fix` writes it again.
     """
-    no_public_keys_needed: list[SopsKey] = []
+    try:
+        manifest = json.loads((secret_path / RECIPIENTS_FILE).read_text())
+    except FileNotFoundError:
+        return Recipients()
+    except json.JSONDecodeError as e:
+        msg = f"Failed to decode {secret_path / RECIPIENTS_FILE}: {e}"
+        raise SeptError(msg) from e
 
-    _, _, raw = sops_run(
-        Operation.DECRYPT,
-        secret_path,
-        no_public_keys_needed,
-        run_opts=RunOpts(error_msg=f"Could not decrypt {secret_path}"),
-        age_plugins=age_plugins,
-    )
-    return raw
-
-
-def get_recipients(secret_path: Path) -> set[SopsKey]:
-    sops_attrs = json.loads((secret_path / "secret").read_text())["sops"]
-    return {
-        SopsKey(
-            pubkey=recipient["recipient"],
-            username="",
-            key_type=KeyType.AGE,
-            source="sops_file",
+    def read(name: str) -> frozenset[AgeKey]:
+        path = secret_path / name
+        entry = manifest.get(name)
+        if (
+            entry is None
+            or not path.exists()
+            or hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]
+        ):
+            return frozenset()
+        return frozenset(
+            AgeKey(key, username="", key_type=KeyType.AGE, source=RECIPIENTS_FILE)
+            for key in entry["recipients"]
         )
-        for recipient in sops_attrs.get("age") or []
-    }
+
+    return Recipients(users=read(USERS_FILE), machines=read(MACHINES_FILE))
 
 
-def write_key(path: Path, key: SopsKey, overwrite: bool) -> None:
+def write_key(path: Path, key: AgeKey, overwrite: bool) -> None:
     return write_keys(path, [key], overwrite)
 
 
-def write_keys(path: Path, keys: Iterable[SopsKey], overwrite: bool) -> None:
+def write_keys(path: Path, keys: Iterable[AgeKey], overwrite: bool) -> None:
     path.mkdir(parents=True, exist_ok=True)
     try:
         flags = os.O_CREAT | os.O_WRONLY | os.O_TRUNC
@@ -523,7 +473,7 @@ def write_keys(path: Path, keys: Iterable[SopsKey], overwrite: bool) -> None:
         json.dump(contents, f, indent=2)
 
 
-def parse_key(key: Any) -> SopsKey:
+def parse_key(key: Any) -> AgeKey:
     if not isinstance(key, dict):
         msg = f"Expected a dict but {type(key)!r} was provided"
         raise SeptError(msg)
@@ -535,10 +485,10 @@ def parse_key(key: Any) -> SopsKey:
     if not publickey:
         msg = f"{key} does not contain a public key"
         raise SeptError(msg)
-    return SopsKey(publickey, "", key_type, "key_file")
+    return AgeKey(publickey, "", key_type, "key_file")
 
 
-def read_keys(path: Path) -> set[SopsKey]:
+def read_keys(path: Path) -> set[AgeKey]:
     with Path(path / "key.json").open() as f:
         try:
             keys = json.load(f)

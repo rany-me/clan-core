@@ -14,7 +14,6 @@
   "nix",
   "nixos-anywhere",
   "openssh",
-  "sops",
   "sshpass",
   "zenity"
 ]

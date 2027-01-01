@@ -150,7 +150,7 @@ Examples:
     This is especially useful for resetting certain passwords while leaving the rest
     of the vars for a machine in place.
 
-For more detailed information, visit: {help_hyperlink("secrets", guides_url("guides/vars/sops/secrets"))}
+For more detailed information, visit: {help_hyperlink("secrets", guides_url("guides/vars/age/secrets"))}
         """
         ),
         formatter_class=HelpFormatter,

@@ -4,28 +4,27 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import override
 
-from sept_cli.secrets import sops
+from sept_cli.secrets import age
+from sept_cli.secrets.age import load_age_plugins
 from sept_cli.secrets.folders import (
-    sops_machines_folder,
-    sops_secrets_folder,
-    sops_users_folder,
+    age_machines_folder,
+    age_secrets_folder,
+    age_users_folder,
 )
 from sept_cli.secrets.machines import add_machine, add_secret, has_machine
 from sept_cli.secrets.secrets import (
     allow_member,
     collect_keys_for_path,
     decrypt_secret,
-    decrypt_secret_raw,
     encrypt_secret,
     has_secret,
 )
-from sept_cli.secrets.sops import load_age_plugins
 
 from sept_lib.errors import SeptError
 from sept_lib.flake import Flake
 from sept_lib.git import commit_files
 from sept_lib.nix import current_system
-from sept_lib.nix_selectors import vars_sops_secret_upload_dir
+from sept_lib.nix_selectors import vars_secret_upload_dir
 from sept_lib.ssh.host import Host
 from sept_lib.ssh.upload import upload
 from sept_lib.vars._types import (
@@ -45,7 +44,7 @@ class SecretStore(StoreBase):
         super().__init__(flake)
 
     def ensure_machine_key(self, machine: str, has_secrets: bool = True) -> None:
-        """Ensure machine has sops keys initialized.
+        """Ensure machine has an age key initialized.
 
         Args:
             machine: The name of the machine.
@@ -57,11 +56,11 @@ class SecretStore(StoreBase):
 
         if has_machine(self.sept_dir, machine):
             return
-        priv_key, pub_key = sops.generate_private_key()
+        priv_key, pub_key = age.generate_private_key()
         age_plugins = load_age_plugins(self.flake)
         encrypt_secret(
             self.sept_dir,
-            sops_secrets_folder(self.sept_dir) / f"{machine}-age.key",
+            age_secrets_folder(self.sept_dir) / f"{machine}-age.key",
             age_plugins,
             priv_key,
             self.flake.path,
@@ -77,7 +76,7 @@ class SecretStore(StoreBase):
 
     @property
     def store_name(self) -> str:
-        return "sops"
+        return "age"
 
     def user_has_access(
         self,
@@ -85,27 +84,18 @@ class SecretStore(StoreBase):
         generator: GeneratorId,
         secret_name: str,
     ) -> bool:
-        key_dir = sops_users_folder(self.sept_dir) / user
-        return self.key_has_access(key_dir, generator, secret_name)
+        keys = age.AgeKey.load_dir(age_users_folder(self.sept_dir) / user)
+        recipients = age.get_recipients(self.secret_path(generator, secret_name))
+        return not keys.isdisjoint(recipients.users)
 
     def machine_has_access(
         self, generator: GeneratorId, secret_name: str, machine: str
     ) -> bool:
         if not has_machine(self.sept_dir, machine):
             return False
-        key_dir = sops_machines_folder(self.sept_dir) / machine
-        return self.key_has_access(key_dir, generator, secret_name)
-
-    def key_has_access(
-        self,
-        key_dir: Path,
-        generator: GeneratorId,
-        secret_name: str,
-    ) -> bool:
-        secret_path = self.secret_path(generator, secret_name)
-        recipient = sops.SopsKey.load_dir(key_dir)
-        recipients = sops.get_recipients(secret_path)
-        return len(recipient.intersection(recipients)) > 0
+        keys = age.AgeKey.load_dir(age_machines_folder(self.sept_dir) / machine)
+        recipients = age.get_recipients(self.secret_path(generator, secret_name))
+        return not keys.isdisjoint(recipients.machines)
 
     def secret_path(self, generator: GeneratorId, secret_name: str) -> Path:
         return self.directory(generator, secret_name)
@@ -117,7 +107,7 @@ class SecretStore(StoreBase):
         generators: Sequence[GeneratorStore],
         file_name: str | None = None,
     ) -> str | None:
-        """Check if SOPS secrets need to be re-encrypted due to recipient changes.
+        """Check if secrets need to be re-encrypted due to recipient changes.
 
         This method verifies that all secrets are properly encrypted with the current
         set of recipient keys. It detects when new users or machines have been added
@@ -188,7 +178,7 @@ class SecretStore(StoreBase):
         path = self.secret_path(generator, name)
         if self._secret_cache is not None and path in self._secret_cache:
             return self._secret_cache[path]
-        value = decrypt_secret_raw(
+        value = decrypt_secret(
             path,
             age_plugins=load_age_plugins(self.flake),
         )
@@ -218,15 +208,15 @@ class SecretStore(StoreBase):
     ) -> None:
         if "users" in phases or "services" in phases:
             key_name = f"{machine}-age.key"
-            if not has_secret(sops_secrets_folder(self.sept_dir) / key_name):
+            if not has_secret(age_secrets_folder(self.sept_dir) / key_name):
                 # skip uploading the secret, not managed by us
                 return
             key = decrypt_secret(
-                sops_secrets_folder(self.sept_dir) / key_name,
+                age_secrets_folder(self.sept_dir) / key_name,
                 age_plugins=load_age_plugins(self.flake),
             )
             (output_dir / "key.txt").touch(mode=0o600)
-            (output_dir / "key.txt").write_text(key)
+            (output_dir / "key.txt").write_bytes(key)
 
         if "activation" in phases:
             for generator in generators:
@@ -263,9 +253,9 @@ class SecretStore(StoreBase):
 
     @override
     def get_upload_directory(self, machine: str) -> str:
-        return self.flake.select(
-            vars_sops_secret_upload_dir(current_system(), [machine])
-        )[machine]
+        return self.flake.select(vars_secret_upload_dir(current_system(), [machine]))[
+            machine
+        ]
 
     @override
     def upload(
@@ -278,14 +268,14 @@ class SecretStore(StoreBase):
         if "partitioning" in phases:
             msg = "Cannot upload partitioning secrets"
             raise NotImplementedError(msg)
-        with TemporaryDirectory(prefix="sops-upload-") as _tempdir:
-            sops_upload_dir = Path(_tempdir).resolve()
-            self.populate_dir(generators, machine, sops_upload_dir, phases)
-            upload(host, sops_upload_dir, Path(self.get_upload_directory(machine)))
+        with TemporaryDirectory(prefix="sept-upload-") as _tempdir:
+            upload_dir = Path(_tempdir).resolve()
+            self.populate_dir(generators, machine, upload_dir, phases)
+            upload(host, upload_dir, Path(self.get_upload_directory(machine)))
 
     def exists(self, generator: GeneratorId, name: str) -> bool:
         secret_folder = self.secret_path(generator, name)
-        return (secret_folder / "secret").exists()
+        return has_secret(secret_folder)
 
     def ensure_machine_has_access(
         self, generator: GeneratorStore, name: str, machine: str
@@ -306,7 +296,7 @@ class SecretStore(StoreBase):
         self, generator: GeneratorStore, name: str, machine: str
     ) -> tuple[bool, str | None]:
         secret_path = self.secret_path(generator.key, name)
-        current_recipients = sops.get_recipients(secret_path)
+        current_recipients = age.get_recipients(secret_path)
         wanted_recipients = collect_keys_for_path(secret_path)
         needs_update = current_recipients != wanted_recipients
         recipients_to_add = wanted_recipients - current_recipients
@@ -341,7 +331,7 @@ class SecretStore(StoreBase):
         generators: Sequence[GeneratorStore],
         file_name: str | None = None,
     ) -> None:
-        """Fix sops secrets by re-encrypting them with the current set of recipient keys.
+        """Fix secrets by re-encrypting them with the current set of recipient keys.
 
         This method updates secrets when recipients have changed (e.g., new admin users
         were added to the sept). It ensures all authorized recipients have access to the
@@ -393,7 +383,7 @@ class SecretStore(StoreBase):
                     files_to_commit.extend(
                         allow_member(
                             secret_path / "machines",
-                            sops_machines_folder(self.sept_dir),
+                            age_machines_folder(self.sept_dir),
                             machine,
                             age_plugins=age_plugins,
                             do_update_keys=False,
@@ -404,7 +394,7 @@ class SecretStore(StoreBase):
                 # differ from the wanted recipients (e.g. after git merges
                 # that added new machine keys).
                 wanted_recipients = collect_keys_for_path(secret_path)
-                current_recipients = sops.get_recipients(secret_path)
+                current_recipients = age.get_recipients(secret_path)
                 if current_recipients != wanted_recipients:
                     files_to_commit.extend(
                         update_keys(

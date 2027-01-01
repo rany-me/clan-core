@@ -18,18 +18,18 @@ from sept_lib.vars.generator import (
     Generator,
 )
 from sept_lib.vars.public_modules import in_repo
-from sept_lib.vars.secret_modules import sops
+from sept_lib.vars.secret_modules import age
 
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
 def test_prompt(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Test that generators can use prompts to collect user input and store the values appropriately."""
-    flake = flake_with_sops
+    flake = flake_with_age
 
     # Configure the machine and generator
     config = flake.machines["my_machine"] = create_test_machine_config()
@@ -109,10 +109,10 @@ def test_prompt(
     )
 
     # Verify that persistent prompt was stored as a secret
-    sops_store = sops.SecretStore(flake=flake_obj)
-    assert sops_store.exists(my_generator_with_details.key, "prompt_persist")
+    age_store = age.SecretStore(flake=flake_obj)
+    assert age_store.exists(my_generator_with_details.key, "prompt_persist")
     assert (
-        sops_store.get(my_generator.key, "prompt_persist").decode() == "prompt_persist"
+        age_store.get(my_generator.key, "prompt_persist").decode() == "prompt_persist"
     )
 
 
@@ -121,7 +121,7 @@ def test_prompt(
 @pytest.mark.usefixtures("sticky_flake_select")
 def test_prompt_prefill_on_regeneration(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Test prompt handling: pre-fill, editing, arrow key handling, and auto-accept.
 
@@ -138,7 +138,7 @@ def test_prompt_prefill_on_regeneration(
     - Third gen (--regenerate): Test editing prompt1 with backspace
     - Fourth gen (NO --regenerate): Add prompt3, verify auto-accept of existing prompts
     """
-    flake = flake_with_sops
+    flake = flake_with_age
     # Add sept_cli's parent to PYTHONPATH so subprocess can find it
     sept_cli_path = Path(__file__).parent.parent.parent  # pkgs/sept
     spawn_env = os.environ.copy()
@@ -212,13 +212,13 @@ def test_prompt_prefill_on_regeneration(
     # Verify initial generation worked
     flake_obj = Flake(str(flake.path))
     in_repo_store = in_repo.VarsStore(flake=flake_obj)
-    sops_store = sops.SecretStore(flake=flake_obj)
+    age_store = age.SecretStore(flake=flake_obj)
     generator = Generator(
         _flake=flake_obj,
         key=GeneratorId(name="my_generator", placement=PerMachine("my_machine")),
     )
     assert in_repo_store.get(generator.key, "10_prompt1").decode() == "initial_value"
-    assert sops_store.get(generator.key, "20_secret_prompt").decode() == "secret123"
+    assert age_store.get(generator.key, "20_secret_prompt").decode() == "secret123"
     assert (
         in_repo_store.get(generator.key, "30_multiline_prompt").decode()
         == "line1\nline2"
@@ -291,7 +291,7 @@ def test_prompt_prefill_on_regeneration(
 
     # Verify multiline secret value
     assert (
-        sops_store.get(generator.key, "20_secret_prompt").decode()
+        age_store.get(generator.key, "20_secret_prompt").decode()
         == "secret_line1\nsecret_line2"
     ), "Secret prompt should have multiline value"
 
@@ -351,7 +351,7 @@ def test_prompt_prefill_on_regeneration(
 
     # Verify multiline secret value is preserved
     assert (
-        sops_store.get(generator.key, "20_secret_prompt").decode()
+        age_store.get(generator.key, "20_secret_prompt").decode()
         == "secret_line1\nsecret_line2"
     ), "Secret prompt multiline value should be preserved when user presses Ctrl-D"
 

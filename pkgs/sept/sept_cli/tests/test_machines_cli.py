@@ -2,11 +2,11 @@ import argparse
 
 import pytest
 from sept_cli.machines.cli import register_parser as register_machines_parser
-from sept_cli.secrets.folders import sops_machines_folder, sops_secrets_folder
+from sept_cli.secrets.folders import age_machines_folder, age_secrets_folder
 from sept_cli.secrets.machines import add_machine
 from sept_cli.secrets.secrets import encrypt_secret
 from sept_cli.tests import fixtures_flakes
-from sept_cli.tests.age_keys import SopsSetup, assert_secrets_file_recipients
+from sept_cli.tests.age_keys import AgeSetup, assert_secrets_file_recipients
 from sept_cli.tests.fixtures_flakes import create_test_machine_config
 from sept_cli.tests.helpers import cli
 from sept_lib.errors import SeptError
@@ -107,12 +107,12 @@ def test_machines_update_typo_in_machine_name(
 @pytest.mark.usefixtures("sticky_flake_select")
 def test_machine_delete(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: fixtures_flakes.SeptFlake,
-    sops_setup: SopsSetup,
+    flake_with_age: fixtures_flakes.SeptFlake,
+    age_setup: AgeSetup,
 ) -> None:
-    flake = flake_with_sops
+    flake = flake_with_age
 
-    admin_key, machine_key, machine2_key, *_xs = sops_setup.keys
+    admin_key, machine_key, machine2_key, *_xs = age_setup.keys
 
     # create a couple machines with their keys
     flake.machines["my-machine2"] = create_test_machine_config()
@@ -125,16 +125,16 @@ def test_machine_delete(
     shared_secret_name = "shared_secret"
     encrypt_secret(
         flake.path,
-        sops_secrets_folder(flake.path) / shared_secret_name,
+        age_secrets_folder(flake.path) / shared_secret_name,
         [],
         "secret_value",
         flake.path,
         add_machines=["my-machine", "my-machine2"],
     )
 
-    my_machine_sops_folder = sops_machines_folder(flake.path) / "my-machine"
-    assert my_machine_sops_folder.is_dir(), (
-        "A sops folder for `my-machine` should have been created with its public key"
+    my_machine_age_folder = age_machines_folder(flake.path) / "my-machine"
+    assert my_machine_age_folder.is_dir(), (
+        "An age folder for `my-machine` should have been created with its public key"
     )
 
     # define some vars generator for `my-machine`:
@@ -160,8 +160,8 @@ def test_machine_delete(
     assert not my_machine_vars_store.exists(), (
         "The vars directory for `my-machine` should have been deleted"
     )
-    assert not my_machine_sops_folder.exists(), (
-        "The sops folder holding the public key for `my-machine` should have been deleted"
+    assert not my_machine_age_folder.exists(), (
+        "The age folder holding the public key for `my-machine` should have been deleted"
     )
     expected_recipients = [admin_key, machine2_key]
     assert_secrets_file_recipients(flake.path, shared_secret_name, expected_recipients)

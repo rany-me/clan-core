@@ -2,7 +2,7 @@ import argparse
 from pathlib import Path
 
 import pytest
-from sept_cli.secrets.secrets import decrypt_secret, decrypt_secret_raw
+from sept_cli.secrets.secrets import decrypt_secret
 from sept_cli.tests.fixtures_flakes import SeptFlake, create_test_machine_config
 from sept_cli.tests.helpers import cli
 from sept_cli.tests.helpers.flake_cache import invalidate_flake_cache
@@ -22,7 +22,7 @@ from sept_lib.vars.generator import (
 )
 from sept_lib.vars.list import get_machine_vars
 from sept_lib.vars.public_modules import in_repo
-from sept_lib.vars.secret_modules import sops
+from sept_lib.vars.secret_modules import age
 
 
 @pytest.mark.broken_on_darwin
@@ -75,16 +75,16 @@ def test_invalidation(
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
-def test_generate_secret_var_sops_minimal_select_calls(
+def test_generate_secret_var_age_minimal_select_calls(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
-    """Test that sops backend doesn't make unnecessary select calls.
+    """Test that age backend doesn't make unnecessary select calls.
 
     This test uses multiple machines and multiple generators to ensure
     that the batching optimization works correctly across the board.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     # Set up first machine with two generators
     machine1_config = flake.machines["machine1"] = create_test_machine_config()
@@ -133,17 +133,15 @@ def test_generate_secret_var_sops_minimal_select_calls(
 
     # Print stack traces if we have more cache misses than expected
     if flake_obj._cache_misses > 3:
-        flake_obj.print_cache_miss_analysis(
-            title="Cache miss analysis for sops backend"
-        )
+        flake_obj.print_cache_miss_analysis(title="Cache miss analysis for age backend")
 
     assert flake_obj._cache_misses == 3, (
-        f"Expected exactly 3 cache misses for sops backend with 3 machines and 2 generators, "
+        f"Expected exactly 3 cache misses for age backend with 3 machines and 2 generators, "
         f"got {flake_obj._cache_misses}."
     )
 
     # Verify the secrets were actually generated for both machines
-    sops_store = sops.SecretStore(flake=flake_obj)
+    age_store = age.SecretStore(flake=flake_obj)
     in_repo_store = in_repo.VarsStore(flake=flake_obj)
 
     for machine_name in ["machine1", "machine2"]:
@@ -156,19 +154,19 @@ def test_generate_secret_var_sops_minimal_select_calls(
             key=GeneratorId(name="gen2", placement=PerMachine(machine_name)),
         )
 
-        assert sops_store.exists(gen1.key, "secret1"), (
+        assert age_store.exists(gen1.key, "secret1"), (
             f"secret1 missing for {machine_name}"
         )
-        assert sops_store.get(gen1.key, "secret1").decode() == "secret1"
+        assert age_store.get(gen1.key, "secret1").decode() == "secret1"
         assert in_repo_store.exists(gen1.key, "value1"), (
             f"value1 missing for {machine_name}"
         )
         assert in_repo_store.get(gen1.key, "value1").decode() == "value1"
 
-        assert sops_store.exists(gen2.key, "secret2"), (
+        assert age_store.exists(gen2.key, "secret2"), (
             f"secret2 missing for {machine_name}"
         )
-        assert sops_store.get(gen2.key, "secret2").decode() == "secret2"
+        assert age_store.get(gen2.key, "secret2").decode() == "secret2"
         assert in_repo_store.exists(gen2.key, "value2"), (
             f"value2 missing for {machine_name}"
         )
@@ -347,7 +345,7 @@ def test_dynamic_invalidation(
 @pytest.mark.with_core
 def test_get_generators_only_decrypts_requested_machines(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Test that get_generators only decrypts secrets for requested machines.
 
@@ -356,7 +354,7 @@ def test_get_generators_only_decrypts_requested_machines(
     target machine. Users who don't have access to decrypt secrets for other
     machines should still be able to update their target machine.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     # Create two machines with secret prompts
     m1_config = flake.machines["machine1"] = create_test_machine_config()
@@ -389,20 +387,13 @@ def test_get_generators_only_decrypts_requested_machines(
     # Track which secrets are decrypted
     decrypted_paths: list[Path] = []
 
-    def tracking_decrypt(path: Path, age_plugins: list[str]) -> str:
+    def tracking_decrypt(path: Path, age_plugins: list[str]) -> bytes:
         decrypted_paths.append(path)
         return decrypt_secret(path, age_plugins)
 
-    def tracking_decrypt_raw(path: Path, age_plugins: list[str]) -> bytes:
-        decrypted_paths.append(path)
-        return decrypt_secret_raw(path, age_plugins)
-
     # Patch where it's used, not where it's defined (the import happens at module load)
     monkeypatch.setattr(
-        "sept_lib.vars.secret_modules.sops.decrypt_secret", tracking_decrypt
-    )
-    monkeypatch.setattr(
-        "sept_lib.vars.secret_modules.sops.decrypt_secret_raw", tracking_decrypt_raw
+        "sept_lib.vars.secret_modules.age.decrypt_secret", tracking_decrypt
     )
 
     # Get generators for just machine1 with previous values

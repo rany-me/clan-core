@@ -2,16 +2,16 @@ from collections.abc import Callable
 from pathlib import Path
 
 
-def gen_sops_subfolder(subdir: str) -> Callable[[Path], Path]:
+def gen_age_subfolder(subdir: str) -> Callable[[Path], Path]:
     def folder(flake_dir: Path) -> Path:
-        return flake_dir / "sops" / subdir
+        return flake_dir / "age" / subdir
 
     return folder
 
 
-sops_secrets_folder = gen_sops_subfolder("secrets")
-sops_users_folder = gen_sops_subfolder("users")
-sops_machines_folder = gen_sops_subfolder("machines")
+age_secrets_folder = gen_age_subfolder("secrets")
+age_users_folder = gen_age_subfolder("users")
+age_machines_folder = gen_age_subfolder("machines")
 
 
 def list_objects(path: Path, is_valid: Callable[[str], bool]) -> list[str]:

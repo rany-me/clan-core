@@ -63,7 +63,6 @@
                         --override-input sept/flake-parts ${self.inputs.flake-parts} \
                         --override-input sept/treefmt-nix ${self.inputs.treefmt-nix} \
                         --override-input sept/nix-select ${self.inputs.nix-select} \
-                        --override-input sept/sops-nix ${self.inputs.sops-nix} \
                         --override-input sept/disko ${self.inputs.disko} \
                         --override-input sept/systems ${self.inputs.systems}
                     '';
@@ -217,7 +216,7 @@
                             },
                           )
 
-                          # generate sops keys
+                          # generate age keys
                           subprocess.run([
                               "ssh",
                               "-p", str(ssh_port),
@@ -262,7 +261,7 @@
                           }
                           """)
 
-                          # Generate sops keys
+                          # Generate age keys
                           subprocess.run([
                               "sept",
                               "vars",

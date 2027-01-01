@@ -15,6 +15,7 @@ let
   fileModule =
     { config, ... }:
     let
+      installed = cfg.secrets."vars/${config.rel_dir}/${config.name}" or null;
       publicValue = directory + "/vars/${config.rel_dir}/${config.name}/value";
     in
     lib.mkMerge [
@@ -23,10 +24,18 @@ let
           if config.neededFor == "partitioning" then
             "/run/partitioning-secrets/${config.rel_dir}/${config.name}"
           else if config.neededFor == "activation" then
-            "${cfg.sops.secretUploadDirectory}/activation/${config.rel_dir}/${config.name}"
+            "${cfg.secretUploadDirectory}/activation/${config.rel_dir}/${config.name}"
           else
-            # Only known to sops once the secret was generated
-            sopsSecrets."vars/${config.rel_dir}/${config.name}".path or "/no-such-path";
+            # Only there once the secret was generated
+            (if installed == null then "/no-such-path" else installed.path);
+        placeholder =
+          if installed != null && config.neededFor == "services" then
+            installed.placeholder
+          else
+            throw ''
+              ${config.generatorName}/${config.name} cannot be used in a template. Generate it with
+              `sept vars generate ${machineName}`. It must also be deployed and needed for services.
+            '';
       })
       (lib.mkIf (!config.secret) {
         flakePath = publicValue;
@@ -41,10 +50,10 @@ let
             );
       })
     ];
-
-  sopsSecrets = config.sops.secrets;
 in
 {
+  imports = [ ./secrets.nix ];
+
   options.sept.vars = {
     generators = mkOption {
       type = types.attrsOf (
@@ -64,9 +73,9 @@ in
       '';
     };
 
-    sops.secretUploadDirectory = mkOption {
+    secretUploadDirectory = mkOption {
       type = types.path;
-      default = "/var/lib/sops-nix";
+      default = "/var/lib/sept-vars";
       description = ''
         The directory on the machine that activation secrets are uploaded to, and the
         age private key if it is managed by the CLI.
@@ -75,21 +84,6 @@ in
   };
 
   config = {
-    sops = {
-      secrets = import ./generators-to-sops.nix { inherit lib; } {
-        inherit directory;
-        inherit (cfg) generators;
-      };
-
-      # To get proper error messages about missing secrets we need a dummy secret file that is always present
-      defaultSopsFile = lib.mkIf config.sops.validateSopsFiles (
-        lib.mkDefault (builtins.toString (pkgs.writeText "dummy.yaml" ""))
-      );
-      age.keyFile = lib.mkIf (lib.pathExists (
-        directory + "/sops/secrets/${machineName}-age.key/secret"
-      )) (lib.mkDefault "${cfg.sops.secretUploadDirectory}/key.txt");
-    };
-
     warnings = lib.concatMap (
       generator:
       lib.concatMap (

@@ -9,7 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from sept_cli.tests.age_keys import SopsSetup
+from sept_cli.tests.age_keys import AgeSetup
 from sept_cli.tests.helpers import cli
 
 from sept_lib.flake import Flake
@@ -46,7 +46,7 @@ def init_git(flake_path: Path) -> None:
 @pytest.mark.with_core
 def test_vars_keygen_with_directory_setting(
     sept_flake: Callable[..., Flake],
-    sops_setup: SopsSetup,
+    age_setup: AgeSetup,
 ) -> None:
     """Test that vars keygen creates admin user in the custom directory."""
     flake = sept_flake(raw=SEPT_NIX_WITH_DIRECTORY)
@@ -54,13 +54,13 @@ def test_vars_keygen_with_directory_setting(
     sept_dir.mkdir(exist_ok=True)
 
     init_git(flake.path)
-    sops_setup.init(flake.path)
+    age_setup.init(flake.path)
 
-    assert (sept_dir / "sops" / "users" / "admin" / "key.json").exists(), (
-        "Admin user should be in sept/sops/users/"
+    assert (sept_dir / "age" / "users" / "admin" / "key.json").exists(), (
+        "Admin user should be in sept/age/users/"
     )
-    assert not (flake.path / "sops" / "users" / "admin").exists(), (
-        "Admin user should NOT be in sops/users/ (flake root)"
+    assert not (flake.path / "age" / "users" / "admin").exists(), (
+        "Admin user should NOT be in age/users/ (flake root)"
     )
 
 
@@ -87,7 +87,7 @@ SEPT_NIX_WITH_DIRECTORY_AND_MACHINE = """
 @pytest.mark.with_core
 def test_vars_generate_with_directory_setting(
     sept_flake: Callable[..., Flake],
-    sops_setup: SopsSetup,
+    age_setup: AgeSetup,
 ) -> None:
     """Test that vars generate creates files in the custom directory."""
     flake = sept_flake(raw=SEPT_NIX_WITH_DIRECTORY_AND_MACHINE)
@@ -95,7 +95,7 @@ def test_vars_generate_with_directory_setting(
     sept_dir.mkdir(exist_ok=True)
 
     init_git(flake.path)
-    sops_setup.init(flake.path)
+    age_setup.init(flake.path)
 
     cli.run(["vars", "generate", "--flake", str(flake.path), "my_machine"])
 

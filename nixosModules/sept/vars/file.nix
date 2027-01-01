@@ -89,6 +89,14 @@ in
       default = if config.secret then throw "Cannot determine existence of secret file" else false;
       defaultText = "Throws error because the existence of a secret file cannot be determined";
     };
+    placeholder = mkOption {
+      description = ''
+        Stands for the content of the secret in `sept.vars.templates`.
+      '';
+      type = nullOr str;
+      default = null;
+      defaultText = "A string that is replaced on the machine, or null if the file is not secret";
+    };
     value =
       mkOption {
         description = ''

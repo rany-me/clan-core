@@ -131,7 +131,7 @@ vars/
         └── password/secret                # Encrypted password
 ```
 
-- **Secret vars** are encrypted using age/SOPS
+- **Secret vars** are encrypted with age
 - **Public vars** (like public keys) are stored in plain text
 - **Per-machine vars** are specific to one machine
 - **Shared vars** are used by multiple machines
@@ -167,10 +167,10 @@ vars/
 Vars are encrypted with an age key stored at:
 
 ```console
-~/.config/sops/age/keys.txt # on Linux
+~/.config/sept/age/keys.txt # on Linux
 ```
 
-`sept vars keygen` creates it, see [Encryption Keys](sops/secrets.md).
+`sept vars keygen` creates it, see [Encryption Keys](age/secrets.md).
 
 **Important:** Back up this key! If you lose it, you can't decrypt your vars.
 

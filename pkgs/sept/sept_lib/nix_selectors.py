@@ -75,8 +75,8 @@ def vars_generators_files(system: str, machines: list[str]) -> str:
 
 
 @machines_selector
-def vars_sops_secret_upload_dir(system: str, machines: list[str]) -> str:
-    return f"{MACHINES}.{system}.{{{','.join(machines)}}}.config.sept.vars.sops.secretUploadDirectory"
+def vars_secret_upload_dir(system: str, machines: list[str]) -> str:
+    return f"{MACHINES}.{system}.{{{','.join(machines)}}}.config.sept.vars.secretUploadDirectory"
 
 
 # GENERATOR SELECTORS (system, machine, generator)

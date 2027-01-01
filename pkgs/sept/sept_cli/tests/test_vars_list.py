@@ -12,11 +12,11 @@ ANSI = re.compile(r"\033\[[0-9;]*m")
 @pytest.mark.with_core
 def test_vars_list_covers_every_placement(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
     capsys: pytest.CaptureFixture,
 ) -> None:
     """`sept vars list` without a machine lists shared and per-machine vars."""
-    flake = flake_with_sops
+    flake = flake_with_age
     flake.sept_nix_raw = textwrap.dedent(r"""
         {
             machines.jon = {

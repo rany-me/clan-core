@@ -9,7 +9,7 @@ from sept_lib.vars.generator import (
     Generator,
 )
 from sept_lib.vars.public_modules import in_repo as in_repo_mod
-from sept_lib.vars.secret_modules import sops
+from sept_lib.vars.secret_modules import age
 from sept_lib.vars.set import set_var
 
 
@@ -17,12 +17,12 @@ from sept_lib.vars.set import set_var
 @pytest.mark.with_core
 def test_shared_vars_regeneration(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Ensure that is a shared generator gets generated on one machine, dependents of that
     shared generator on other machines get re-generated as well.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     machine1_config = flake.machines["machine1"] = create_test_machine_config()
     shared_generator = machine1_config["sept"]["vars"]["generators"]["shared_generator"]
@@ -88,7 +88,7 @@ def test_shared_vars_regeneration(
 @pytest.mark.with_core
 def test_multi_machine_shared_vars(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Ensure that shared vars are regenerated only when they should, and also can be
     accessed by all machines that should have access.
@@ -97,7 +97,7 @@ def test_multi_machine_shared_vars(
         - make sure shared wars are not regenerated when a second machines is added
         - make sure vars can still be accessed by all machines, after they are regenerated
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     machine1_config = flake.machines["machine1"] = create_test_machine_config()
     shared_generator = machine1_config["sept"]["vars"]["generators"]["shared_generator"]
@@ -113,8 +113,8 @@ def test_multi_machine_shared_vars(
     monkeypatch.chdir(flake.path)
     machine1 = Machine(name="machine1", flake=Flake(str(flake.path)))
     machine2 = Machine(name="machine2", flake=Flake(str(flake.path)))
-    sops_store_1 = sops.SecretStore(machine1.flake)
-    sops_store_2 = sops.SecretStore(machine2.flake)
+    age_store_1 = age.SecretStore(machine1.flake)
+    age_store_2 = age.SecretStore(machine2.flake)
     in_repo_store_1 = in_repo_mod.VarsStore(machine1.flake)
     in_repo_store_2 = in_repo_mod.VarsStore(machine2.flake)
     # Create generators with machine context for testing
@@ -129,12 +129,12 @@ def test_multi_machine_shared_vars(
     # generate for machine 1
     cli.run(["vars", "generate", "--flake", str(flake.path), "machine1"])
     # read out values for machine 1
-    m1_secret = sops_store_1.get(generator_m1.key, "my_secret")
+    m1_secret = age_store_1.get(generator_m1.key, "my_secret")
     m1_value = in_repo_store_1.get(generator_m1.key, "my_value")
     # generate for machine 2
     cli.run(["vars", "generate", "--flake", str(flake.path), "machine2"])
     # ensure values are the same for both machines
-    assert sops_store_2.get(generator_m2.key, "my_secret") == m1_secret
+    assert age_store_2.get(generator_m2.key, "my_secret") == m1_secret
     assert in_repo_store_2.get(generator_m2.key, "my_value") == m1_value
 
     # ensure shared secret stays available for all machines after regeneration
@@ -143,22 +143,22 @@ def test_multi_machine_shared_vars(
         ["vars", "generate", "--flake", str(flake.path), "machine1", "--regenerate"],
     )
     # ensure values changed
-    new_secret_1 = sops_store_1.get(generator_m1.key, "my_secret")
+    new_secret_1 = age_store_1.get(generator_m1.key, "my_secret")
     new_value_1 = in_repo_store_1.get(generator_m1.key, "my_value")
-    new_secret_2 = sops_store_2.get(generator_m2.key, "my_secret")
+    new_secret_2 = age_store_2.get(generator_m2.key, "my_secret")
     assert new_secret_1 != m1_secret
     assert new_value_1 != m1_value
     # ensure that both machines still have access to the same secret
     assert new_secret_1 == new_secret_2
-    assert sops_store_1.machine_has_access(generator_m1.key, "my_secret", "machine1")
-    assert sops_store_2.machine_has_access(generator_m2.key, "my_secret", "machine2")
+    assert age_store_1.machine_has_access(generator_m1.key, "my_secret", "machine1")
+    assert age_store_2.machine_has_access(generator_m2.key, "my_secret", "machine2")
 
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
 def test_add_machine_to_existing_shared_secret(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Test that a machine added after initial generation gets access without regeneration.
 
@@ -168,7 +168,7 @@ def test_add_machine_to_existing_shared_secret(
     3. Machine2 should get access without the secret being regenerated
     4. Machine3 is added WITHOUT the shared generator and should NOT have access
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     # Step 1: Configure only machine1 with a shared generator
     machine1_config = flake.machines["machine1"] = create_test_machine_config()
@@ -184,12 +184,12 @@ def test_add_machine_to_existing_shared_secret(
 
     # Read the secret value for machine1
     machine1 = Machine(name="machine1", flake=Flake(str(flake.path)))
-    sops_store = sops.SecretStore(machine1.flake)
+    age_store = age.SecretStore(machine1.flake)
     generator_key = GeneratorId(name="shared_generator", placement=Shared())
-    original_secret = sops_store.get(generator_key, "my_secret")
+    original_secret = age_store.get(generator_key, "my_secret")
 
     # Verify machine1 has access
-    assert sops_store.machine_has_access(generator_key, "my_secret", "machine1")
+    assert age_store.machine_has_access(generator_key, "my_secret", "machine1")
 
     # Step 3: Add machine2 to config AFTER the secret exists
     machine2_config = flake.machines["machine2"] = create_test_machine_config()
@@ -202,12 +202,12 @@ def test_add_machine_to_existing_shared_secret(
     cli.run(["vars", "generate", "--flake", str(flake.path), "machine2"])
 
     # Verify the secret was NOT regenerated (same value)
-    new_secret = sops_store.get(generator_key, "my_secret")
+    new_secret = age_store.get(generator_key, "my_secret")
     assert new_secret == original_secret, "Shared secret should not be regenerated"
 
     # Verify both machines now have access
-    assert sops_store.machine_has_access(generator_key, "my_secret", "machine1")
-    assert sops_store.machine_has_access(generator_key, "my_secret", "machine2")
+    assert age_store.machine_has_access(generator_key, "my_secret", "machine1")
+    assert age_store.machine_has_access(generator_key, "my_secret", "machine2")
 
     # Step 5: Add machine3 WITHOUT the shared generator - should NOT get access
     flake.machines["machine3"] = create_test_machine_config()
@@ -217,9 +217,9 @@ def test_add_machine_to_existing_shared_secret(
     cli.run(["vars", "generate", "--flake", str(flake.path), "machine3"])
 
     # Verify machine3 does NOT have access (it doesn't use the shared generator)
-    assert not sops_store.machine_has_access(generator_key, "my_secret", "machine3")
+    assert not age_store.machine_has_access(generator_key, "my_secret", "machine3")
     # Verify the secret was NOT regenerated (same value)
-    new_secret = sops_store.get(generator_key, "my_secret")
+    new_secret = age_store.get(generator_key, "my_secret")
     assert new_secret == original_secret, "Shared secret should not be regenerated"
 
 
@@ -227,12 +227,12 @@ def test_add_machine_to_existing_shared_secret(
 @pytest.mark.with_core
 def test_share_mode_switch_regenerates_secret(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Test that switching a generator from share=false to share=true
     causes the secret to be regenerated with a new value.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     config = flake.machines["my_machine"] = create_test_machine_config()
 
@@ -254,7 +254,7 @@ def test_share_mode_switch_regenerates_secret(
     # Read the initial values
     flake_obj = Flake(str(flake.path))
     in_repo_store = in_repo_mod.VarsStore(flake=flake_obj)
-    sops_store = sops.SecretStore(flake=flake_obj)
+    age_store = age.SecretStore(flake=flake_obj)
 
     generator_not_shared = Generator(
         _flake=flake_obj,
@@ -262,7 +262,7 @@ def test_share_mode_switch_regenerates_secret(
     )
 
     initial_public = in_repo_store.get(generator_not_shared.key, "my_value").decode()
-    initial_secret = sops_store.get(generator_not_shared.key, "my_secret").decode()
+    initial_secret = age_store.get(generator_not_shared.key, "my_secret").decode()
 
     # Verify initial values exist and have expected format
     assert initial_public.startswith("public")
@@ -282,7 +282,7 @@ def test_share_mode_switch_regenerates_secret(
     )
 
     new_public = in_repo_store.get(generator_shared.key, "my_value").decode()
-    new_secret = sops_store.get(generator_shared.key, "my_secret").decode()
+    new_secret = age_store.get(generator_shared.key, "my_secret").decode()
 
     # Verify that both values have changed (regenerated)
     assert new_public != initial_public, (
@@ -297,12 +297,12 @@ def test_share_mode_switch_regenerates_secret(
     assert new_secret.startswith("secret")
 
     # Verify the old machine-specific secret no longer exists
-    assert not sops_store.exists(generator_not_shared.key, "my_secret"), (
+    assert not age_store.exists(generator_not_shared.key, "my_secret"), (
         "Machine-specific secret should be removed"
     )
 
     # Verify the new shared secret exists
-    assert sops_store.exists(generator_shared.key, "my_secret"), (
+    assert age_store.exists(generator_shared.key, "my_secret"), (
         "Shared secret should exist"
     )
 
@@ -311,12 +311,12 @@ def test_share_mode_switch_regenerates_secret(
 @pytest.mark.with_core
 def test_shared_generator_allows_machine_specific_differences(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Test that vars generation doesn't raise an error when two machines
     only differ in machine-specific fields like owner, group and mode.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     machine1_config = flake.machines["machine1"] = create_test_machine_config()
     shared_gen1 = machine1_config["sept"]["vars"]["generators"]["shared_generator"]
@@ -340,22 +340,22 @@ def test_shared_generator_allows_machine_specific_differences(
     cli.run(["vars", "generate", "--flake", str(flake.path)])
 
     flake_obj = Flake(str(flake.path))
-    sops_store = sops.SecretStore(flake=flake_obj)
+    age_store = age.SecretStore(flake=flake_obj)
 
     shared_generator = Generator(
         _flake=flake_obj,
         key=GeneratorId(name="shared_generator", placement=Shared()),
     )
 
-    assert sops_store.exists(shared_generator.key, "file")
-    assert sops_store.get(shared_generator.key, "file").decode() == "secret"
+    assert age_store.exists(shared_generator.key, "file")
+    assert age_store.get(shared_generator.key, "file").decode() == "secret"
 
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
 def test_generate_removes_stale_machine_symlink_when_deploy_becomes_false(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Test that 'vars generate' cleans up stale machine symlinks when a shared
     secret's deploy setting changes from True to False.
@@ -364,7 +364,7 @@ def test_generate_removes_stale_machine_symlink_when_deploy_becomes_false(
     files with deploy=False entirely, so fix() was never called and stale
     machine symlinks from the deploy=True era were left behind.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     # Two machines sharing a generator with deploy=True (default) + secret=True
     m1_config = flake.machines["machine1"] = create_test_machine_config()
@@ -423,7 +423,7 @@ def test_generate_removes_stale_machine_symlink_when_deploy_becomes_false(
 
     # Working tree should be clean
     git_status = run(
-        ["git", "status", "--porcelain", "vars/", "sops/"],
+        ["git", "status", "--porcelain", "vars/", "age/"],
     ).stdout.strip()
     assert git_status == "", (
         f"Expected no uncommitted changes after 'vars generate', got:\n{git_status}"
@@ -432,9 +432,9 @@ def test_generate_removes_stale_machine_symlink_when_deploy_becomes_false(
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
-def test_sops_fix_removes_machine_from_no_deploy_shared_secret(
+def test_age_fix_removes_machine_from_no_deploy_shared_secret(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Test that 'sept vars fix' removes and commits machine symlink deletion
     for shared secrets where deploy changed from True to False.
@@ -443,7 +443,7 @@ def test_sops_fix_removes_machine_from_no_deploy_shared_secret(
     the deleted symlink is included in the commit (not left as a dirty
     working tree entry).
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     # Step 1: Two machines sharing a generator with deploy=True (default for secret=True)
     m1_config = flake.machines["machine1"] = create_test_machine_config()
@@ -488,7 +488,7 @@ def test_sops_fix_removes_machine_from_no_deploy_shared_secret(
 
     # Step 5: All changes must be committed — no dirty working tree
     git_status = run(
-        ["git", "status", "--porcelain", "vars/", "sops/"],
+        ["git", "status", "--porcelain", "vars/", "age/"],
     ).stdout.strip()
     assert git_status == "", (
         f"Expected no uncommitted changes after 'sept vars fix', got:\n{git_status}"
@@ -497,9 +497,9 @@ def test_sops_fix_removes_machine_from_no_deploy_shared_secret(
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
-def test_sops_fix_skips_add_for_no_deploy_shared_secret(
+def test_age_fix_skips_add_for_no_deploy_shared_secret(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Test that fix() doesn't wastefully add then remove machine access
     for shared secrets with deploy=False.
@@ -508,7 +508,7 @@ def test_sops_fix_skips_add_for_no_deploy_shared_secret(
     commit like 'vars: add machine1 to secret ...') then immediately removes
     the symlink via disallow_member(). This is a no-op with extra commits.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     # Shared generator with deploy=False from the start
     m1_config = flake.machines["machine1"] = create_test_machine_config()
@@ -562,7 +562,7 @@ def test_sops_fix_skips_add_for_no_deploy_shared_secret(
 
     # Working tree should be clean
     git_status = run(
-        ["git", "status", "--porcelain", "vars/", "sops/"],
+        ["git", "status", "--porcelain", "vars/", "age/"],
     ).stdout.strip()
     assert git_status == "", (
         f"Expected no uncommitted changes after 'sept vars fix', got:\n{git_status}"
@@ -571,14 +571,14 @@ def test_sops_fix_skips_add_for_no_deploy_shared_secret(
 
 @pytest.mark.broken_on_darwin
 @pytest.mark.with_core
-def test_sops_set_shared_var_for_multiple_machines(
+def test_age_set_shared_var_for_multiple_machines(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
-    """Test that set_var on a shared secret (sops backend) appends recipients
+    """Test that set_var on a shared secret (age backend) appends recipients
     rather than overwriting them, and last written value wins.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     machine1_config = flake.machines["machine1"] = create_test_machine_config()
     shared_generator = machine1_config["sept"]["vars"]["generators"]["shared_generator"]
@@ -594,31 +594,31 @@ def test_sops_set_shared_var_for_multiple_machines(
     # Generate vars for both machines (creates machine keys and initial value)
     cli.run(["vars", "generate", "--flake", str(flake.path)])
 
-    sops_store = sops.SecretStore(flake=Flake(str(flake.path)))
-    assert sops_store.get(generator_key, "my_secret") == b"initial"
-    assert sops_store.machine_has_access(generator_key, "my_secret", "machine1")
-    assert sops_store.machine_has_access(generator_key, "my_secret", "machine2")
+    age_store = age.SecretStore(flake=Flake(str(flake.path)))
+    assert age_store.get(generator_key, "my_secret") == b"initial"
+    assert age_store.machine_has_access(generator_key, "my_secret", "machine1")
+    assert age_store.machine_has_access(generator_key, "my_secret", "machine2")
 
     # set_var for machine1 — value changes, both machines keep access
     flake_obj = Flake(str(flake.path))
     set_var("machine1", "shared_generator/my_secret", b"value_from_m1", flake_obj)
 
-    sops_store = sops.SecretStore(flake=Flake(str(flake.path)))
-    assert sops_store.get(generator_key, "my_secret") == b"value_from_m1"
-    assert sops_store.machine_has_access(generator_key, "my_secret", "machine1")
-    assert sops_store.machine_has_access(generator_key, "my_secret", "machine2")
+    age_store = age.SecretStore(flake=Flake(str(flake.path)))
+    assert age_store.get(generator_key, "my_secret") == b"value_from_m1"
+    assert age_store.machine_has_access(generator_key, "my_secret", "machine1")
+    assert age_store.machine_has_access(generator_key, "my_secret", "machine2")
 
     # set_var for machine2 — last write wins, both machines keep access
     set_var("machine2", "shared_generator/my_secret", b"value_from_m2", flake_obj)
 
-    sops_store = sops.SecretStore(flake=Flake(str(flake.path)))
-    assert sops_store.get(generator_key, "my_secret") == b"value_from_m2", (
+    age_store = age.SecretStore(flake=Flake(str(flake.path)))
+    assert age_store.get(generator_key, "my_secret") == b"value_from_m2", (
         "Last written value should win"
     )
-    assert sops_store.machine_has_access(generator_key, "my_secret", "machine1"), (
+    assert age_store.machine_has_access(generator_key, "my_secret", "machine1"), (
         "machine1 recipients must be preserved after setting via machine2"
     )
-    assert sops_store.machine_has_access(generator_key, "my_secret", "machine2"), (
+    assert age_store.machine_has_access(generator_key, "my_secret", "machine2"), (
         "machine2 recipients must be preserved after setting via machine2"
     )
 
@@ -627,7 +627,7 @@ def test_sops_set_shared_var_for_multiple_machines(
 @pytest.mark.with_core
 def test_cross_machine_shared_dependency(
     monkeypatch: pytest.MonkeyPatch,
-    flake_with_sops: SeptFlake,
+    flake_with_age: SeptFlake,
 ) -> None:
     """Shared generator on machine B depends on shared generator defined ONLY on machine A.
 
@@ -638,7 +638,7 @@ def test_cross_machine_shared_dependency(
 
     The dependency must be resolved via the all-machines closure, not per-machine lookup.
     """
-    flake = flake_with_sops
+    flake = flake_with_age
 
     # controller: defines the shared identity generator
     controller_config = flake.machines["controller"] = create_test_machine_config()

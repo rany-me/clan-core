@@ -11,7 +11,7 @@ graph LR
     A[Generator Script] --> B[Output Files]
     C[User Prompts] --> A
     D[Dependencies] --> A
-    B --> E[Secret Storage<br/>sops]
+    B --> E[Secret Storage<br/>age]
     B --> F[Nix Store<br/>public files]
     E --> G[Machine Deployment]
     F --> G
@@ -21,7 +21,7 @@ graph LR
 
 **Declarative generation.** Unlike imperative secret management, vars are declared in your NixOS configuration and generated deterministically, making deployments reproducible.
 
-**Separation of concerns.** Generation logic lives in generator scripts. Storage is handled by sops for secrets, and by plain files in the repository for public values. Deployment runs through NixOS activation scripts. Access control is enforced through file permissions and ownership.
+**Separation of concerns.** Generation logic lives in generator scripts. Storage is handled by age for secrets, and by plain files in the repository for public values. Deployment runs through NixOS activation scripts. Access control is enforced through file permissions and ownership.
 
 **Composability through dependencies.** Generators can depend on outputs from other generators, enabling complex workflows:
 
@@ -38,7 +38,7 @@ You can build systems like certificate authorities where intermediate certificat
 
 ### Storage
 
-Secret files are encrypted with sops, see [Encryption Keys](sops/secrets.md). Public files are stored as plain text in `vars/`.
+Secret files are encrypted with age, see [Encryption Keys](age/secrets.md). Public files are stored as plain text in `vars/`.
 
 ### When Generation Runs
 

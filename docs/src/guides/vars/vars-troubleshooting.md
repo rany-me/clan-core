@@ -241,13 +241,13 @@ git checkout HEAD~1 -- vars/
 sept vars list my-machine
 ```
 
-### SOPS Decryption Fails
+### Decryption Fails
 
 Symptom: "Failed to decrypt" or permission errors
 
-Check that your age key is where sops looks for it, and that its public half is in `sops/users/`. See [Encryption Keys](sops/secrets.md).
+Check that your age key is where Sept looks for it, and that its public half is in `age/users/`. See [Encryption Keys](age/secrets.md).
 
-If a key in `sops/` changed, encrypt the secrets again:
+If a key in `age/` changed, encrypt the secrets again:
 
 ```bash
 sept vars fix

@@ -2,7 +2,7 @@
 
 <!-- Rename this file to the version once the release is cut. -->
 
-This release renames Clan to Sept and reduces it to three things: `lib.sept`, vars stored with sops and age, and the CLI commands that install, update and connect to machines.
+This release renames Clan to Sept and reduces it to three things: `lib.sept`, vars encrypted with age, and the CLI commands that install, update and connect to machines.
 
 ## Breaking Changes
 
@@ -59,17 +59,26 @@ Sept no longer sets `networking.hostId`, `boot.zfs.forceImportRoot`, `services.z
 }
 ```
 
-### Vars only support sops with age
+### Vars only support age
 
-- The age, password-store and VM backends, custom stores, and PGP keys
+- The sops, password-store and VM backends, custom stores, and PGP keys
 - `vars.settings` and `clan.core.vars.settings`
 - `clan vars export` and `clan vars import`
 
-Export your vars and import them into the sops backend before updating.
+Secrets are age files, without sops around them, and Sept decrypts them on the machine instead of sops-nix:
+
+- `sops/` is `age/`, and a secret has the [files described here](../guides/vars/age/secrets.md). Run `scripts/migrate-sops-to-age.py` of Sept in your flake to convert secrets of the sops backend. Export vars of other backends and import them into that one first.
+- `SOPS_AGE_KEY` and `SOPS_AGE_KEY_FILE` are `SEPT_AGE_KEY` and `SEPT_AGE_KEY_FILE`, and `keys.txt` moves from `sops/age` to `sept/age` in the same configuration directory
+- The `sops-nix` input and module are gone. `sops.templates` is `sept.vars.templates`, and `config.sops.placeholder."vars/..."` is `config.sept.vars.generators.<name>.files.<name>.placeholder`.
+- `sops.age.sshKeyPaths` and `sops.age.keyFile` are `sept.vars.age.identityPaths`, and `sops.useSystemdActivation` is `sept.vars.useSystemdActivation`
+- `sops-install-secrets.service` is `sept-install-secrets.service`
+- `sept.vars.sops.secretUploadDirectory` is `sept.vars.secretUploadDirectory` and defaults to `/var/lib/sept-vars`
+
+Machines can use their SSH host key as it is. `ssh-to-age` is no longer needed.
 
 ### Removed `clan secrets`
 
-Use `sept vars keygen` to add your key, `sept vars add-machine-key` to add the key of a machine, and `sept vars fix` to encrypt again after editing keys. Keys are [files in `sops/`](../guides/vars/sops/secrets.md). Secret groups are gone: list every user in `sops/users/`.
+Use `sept vars keygen` to add your key, `sept vars add-machine-key` to add the key of a machine, and `sept vars fix` to encrypt again after editing keys. Keys are [files in `age/`](../guides/vars/age/secrets.md). Secret groups are gone: list every user in `age/users/`.
 
 ### Removed commands and flags
 

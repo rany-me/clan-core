@@ -95,13 +95,13 @@ def run_machine_install(opts: InstallOptions, target_host: Remote) -> None:
         secrets_target_dir = machine.secret_vars_store.get_upload_directory(
             machine.name
         )
-        # /tmp-234/activation_secrets/var/lib/sops-nix
+        # /tmp-234/activation_secrets/var/lib/sept-vars
         upload_dir = activation_secrets / secrets_target_dir.lstrip("/")
 
         upload_dir.mkdir(parents=True)
         generators = get_machine_generators([machine.name], machine.flake)
 
-        # /tmp-234/activation_secrets/var/lib/sops-nix/{activation,key.txt}
+        # /tmp-234/activation_secrets/var/lib/sept-vars/{activation,key.txt}
         machine.secret_vars_store.populate_dir(
             generators,
             machine.name,
@@ -109,7 +109,7 @@ def run_machine_install(opts: InstallOptions, target_host: Remote) -> None:
             phases=["activation", "users", "services"],
         )
 
-        # /tmp-234/activation_secrets/var/lib/sops-nix/{gen_1/file_1,gen_2/file_2}
+        # /tmp-234/activation_secrets/var/lib/sept-vars/{gen_1/file_1,gen_2/file_2}
         partitioning_secrets = base_directory / "partitioning_secrets"
         partitioning_secrets.mkdir(parents=True)
         machine.secret_vars_store.populate_dir(

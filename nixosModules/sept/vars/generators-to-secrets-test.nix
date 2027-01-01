@@ -1,14 +1,14 @@
-# Unit-test for the 'generators-to-sops.nix' bridge
+# Unit-test for the 'generators-to-secrets.nix' bridge
 # These tests are essential
-# tests/unit/vars/generator-to-sops.nix
+# tests/unit/vars/generators-to-secrets.nix
 {
   lib ? import <nixpkgs/lib>,
 }:
 let
   # Import the module under test with mocked pathExists
-  mkMapGeneratorsToSopsSecrets =
+  mkMapGeneratorsToSecrets =
     pathExists:
-    import ./generators-to-sops.nix {
+    import ./generators-to-secrets.nix {
       inherit lib pathExists;
       # Create a fake nix-store path
       path = p: p;
@@ -61,7 +61,7 @@ in
   testSharedSecretPath = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -72,14 +72,14 @@ in
           inherit generators;
         };
       in
-      result."vars/shared/gen1/secret1".sopsFile.path;
-    expected = "/test/vars/shared/gen1/secret1/secret";
+      result."vars/shared/gen1/secret1".source.path;
+    expected = "/test/vars/shared/gen1/secret1/secret.machines";
   };
 
   testPerMachineSecretPath = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = false;
@@ -90,14 +90,14 @@ in
           inherit generators;
         };
       in
-      result."vars/per-machine/machine1/gen1/secret1".sopsFile.path;
-    expected = "/test/vars/per-machine/machine1/gen1/secret1/secret";
+      result."vars/per-machine/machine1/gen1/secret1".source.path;
+    expected = "/test/vars/per-machine/machine1/gen1/secret1/secret.machines";
   };
 
-  testSopsFileNameConstruction = {
+  testSourceNameConstruction = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -108,7 +108,7 @@ in
           inherit generators;
         };
       in
-      result."vars/shared/gen1/secret1".sopsFile.name;
+      result."vars/shared/gen1/secret1".source.name;
     # `/` is illegal in a store name and collapses to `-`.
     expected = "shared-gen1_secret1";
   };
@@ -117,7 +117,7 @@ in
   testFiltersSecretTrue = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -138,7 +138,7 @@ in
   testFiltersDeployTrue = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -159,7 +159,7 @@ in
   testFiltersNeededForUsers = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -180,7 +180,7 @@ in
   testFiltersNeededForServices = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -201,7 +201,7 @@ in
   testFiltersCombinedConditions = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -241,7 +241,7 @@ in
   testExtractsMultipleGenerators = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = {
           gen1 = {
             share = true;
@@ -267,7 +267,7 @@ in
   testExtractsMultipleFilesPerGenerator = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -289,7 +289,7 @@ in
   testNeededForUsersCorrectlySet = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -317,7 +317,7 @@ in
   testNixosIncludesRestartUnits = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -338,7 +338,7 @@ in
   testPreservesOwner = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -356,7 +356,7 @@ in
   testPreservesGroup = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -374,7 +374,7 @@ in
   testPreservesMode = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -392,7 +392,7 @@ in
   testPreservesRestartUnits = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -419,7 +419,7 @@ in
   testOutputAttributeNameFormat = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "myGenerator";
           share = true;
@@ -434,28 +434,10 @@ in
     expected = [ "vars/<placeholder>/mySecret" ];
   };
 
-  testOutputFormatIsBinary = {
-    expr =
-      let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
-        generators = mkGenerator {
-          name = "gen1";
-          share = true;
-          files.secret1 = mkFile { };
-        };
-        result = mapFn {
-          directory = "/test";
-          inherit generators;
-        };
-      in
-      result."vars/<placeholder>/secret1".format;
-    expected = "binary";
-  };
-
   testOutputUsesBuiltinsPath = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -465,9 +447,9 @@ in
           directory = "/test";
           inherit generators;
         };
-        sopsFile = result."vars/<placeholder>/secret1".sopsFile;
+        source = result."vars/<placeholder>/secret1".source;
       in
-      builtins.isAttrs sopsFile && builtins.hasAttr "name" sopsFile && builtins.hasAttr "path" sopsFile;
+      builtins.isAttrs source && builtins.hasAttr "name" source && builtins.hasAttr "path" source;
     expected = true;
   };
 
@@ -476,9 +458,9 @@ in
     expr =
       let
         # Mock pathExists to only return true for specific paths
-        pathExists = path: path == "/test/vars/<placeholder>/exists/secret";
+        pathExists = path: path == "/test/vars/<placeholder>/exists/secret.machines";
 
-        mapFn = mkMapGeneratorsToSopsSecrets pathExists;
+        mapFn = mkMapGeneratorsToSecrets pathExists;
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -500,7 +482,7 @@ in
     expr =
       let
         pathExists = _: false;
-        mapFn = mkMapGeneratorsToSopsSecrets pathExists;
+        mapFn = mkMapGeneratorsToSecrets pathExists;
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -523,7 +505,7 @@ in
       let
         pathExists = _path: true;
 
-        mapFn = mkMapGeneratorsToSopsSecrets pathExists;
+        mapFn = mkMapGeneratorsToSecrets pathExists;
         generators = {
           gen1 = {
             share = true;
@@ -549,7 +531,7 @@ in
   testEmptyGenerators = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         result = mapFn {
           directory = "/test";
           generators = { };
@@ -562,7 +544,7 @@ in
   testGeneratorWithNoFiles = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         result = mapFn {
           directory = "/test";
           generators = {
@@ -580,7 +562,7 @@ in
   testGeneratorWithNoRelevantFiles = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -602,7 +584,7 @@ in
   testEmptyRestartUnits = {
     expr =
       let
-        mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+        mapFn = mkMapGeneratorsToSecrets (_: true);
         generators = mkGenerator {
           name = "gen1";
           share = true;
@@ -618,11 +600,11 @@ in
   };
 
   # `rel_dir` is escaped differently in each field.
-  # `sopsFile.path` keeps it verbatim.
-  # `sopsFile.name` sanitizes it.
+  # `source.path` keeps it verbatim.
+  # `source.name` sanitizes it.
   testSpecialCharactersInNames =
     let
-      mapFn = mkMapGeneratorsToSopsSecrets (_: true);
+      mapFn = mkMapGeneratorsToSecrets (_: true);
       generators = mkGenerator {
         name = "gen-with-dash";
         share = false;
@@ -639,12 +621,12 @@ in
     {
       expr = {
         hasSecret = builtins.hasAttr key result;
-        path = result.${key}.sopsFile.path;
-        storeName = result.${key}.sopsFile.name;
+        path = result.${key}.source.path;
+        storeName = result.${key}.source.name;
       };
       expected = {
         hasSecret = true;
-        path = "/test/vars/per-machine/machine-1/gen-with-dash/secret_with_underscore/secret";
+        path = "/test/vars/per-machine/machine-1/gen-with-dash/secret_with_underscore/secret.machines";
         # `/` collapses to `-`. `-` and `_` survive.
         storeName = "per-machine-machine-1-gen-with-dash_secret_with_underscore";
       };
@@ -657,11 +639,11 @@ in
         pathExists =
           path:
           builtins.elem path [
-            "/sept/vars/<placeholder>/root/secret"
-            "/sept/vars/<placeholder>/ssl/secret"
+            "/sept/vars/<placeholder>/root/secret.machines"
+            "/sept/vars/<placeholder>/ssl/secret.machines"
           ];
 
-        mapFn = mkMapGeneratorsToSopsSecrets pathExists;
+        mapFn = mkMapGeneratorsToSecrets pathExists;
         generators = {
           passwords = {
             share = true;

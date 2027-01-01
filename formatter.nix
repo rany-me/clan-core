@@ -94,7 +94,7 @@
         "*_test_cert"
         "*_test_key"
         "*/gnupg-home/*"
-        "*/sops/secrets/*"
+        "*/age/secrets/*"
         "vars/*"
         "**/node_modules/*"
         "**/.mypy_cache/*"

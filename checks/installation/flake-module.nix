@@ -73,7 +73,6 @@ in
               --override-input sept/flake-parts ${self.inputs.flake-parts} \
               --override-input sept/treefmt-nix ${self.inputs.treefmt-nix} \
               --override-input sept/nix-select ${self.inputs.nix-select} \
-              --override-input sept/sops-nix ${self.inputs.sops-nix} \
               --override-input sept/disko ${self.inputs.disko} \
               --override-input sept/systems ${self.inputs.systems}
           '';
@@ -159,7 +158,7 @@ in
                - Create initial machine configuration
 
             3. Encryption Setup: Runs `sept vars keygen` to generate:
-               - SOPS encryption keys for secret management
+               - age encryption keys for secret management
                - Machine-specific key material
 
             4. Full Installation: Executes `sept machines install` which performs:
@@ -177,7 +176,7 @@ in
 
             - Validates the most common deployment scenario: installing on bare metal/VMs
               without pre-existing hardware configuration files
-            - Tests the integration between sept CLI, nixos-anywhere, disko, and sops
+            - Tests the integration between sept CLI, nixos-anywhere, disko, and age
             - Ensures secrets are properly deployed at the right stages (partitioning vs activation)
             - Verifies that hardware auto-detection (facter) works correctly
 
@@ -253,7 +252,7 @@ in
                   ]
                   subprocess.run(sept_cmd, check=True)
 
-                  # Run sept vars keygen to generate sops keys
+                  # Run sept vars keygen to generate age keys
                   print("Starting 'sept vars keygen'...")
                   sept_cmd = [
                       "${installTestSeptCli}/bin/sept",

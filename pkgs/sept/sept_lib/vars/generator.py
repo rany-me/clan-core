@@ -21,7 +21,7 @@ from sept_lib.nix_selectors import (
     secrets_age_plugins,
     vars_generators_files,
     vars_generators_metadata,
-    vars_sops_secret_upload_dir,
+    vars_secret_upload_dir,
 )
 from sept_lib.term_log import log_prefixed
 
@@ -126,7 +126,7 @@ def get_machine_selectors(machine_names: Iterable[str]) -> list[str]:
         inventory_relative_directory(),
         vars_generators_metadata(system, list(machine_names)),
         vars_generators_files(system, list(machine_names)),
-        vars_sops_secret_upload_dir(system, list(machine_names)),
+        vars_secret_upload_dir(system, list(machine_names)),
     ]
 
 

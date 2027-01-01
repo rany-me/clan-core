@@ -75,7 +75,7 @@ git add .
 nix run "github:rany-me/sept" -- vars keygen
 ```
 
-This creates an age key if you have none and adds its public half to `sops/users/`. Back up the key: you cannot decrypt your [vars](../guides/vars/intro-to-vars.md) without it. The other examples assume that `sept` is on your `PATH`.
+This creates an age key if you have none and adds its public half to `age/users/`. Back up the key: you cannot decrypt your [vars](../guides/vars/intro-to-vars.md) without it. The other examples assume that `sept` is on your `PATH`.
 
 ## Install
 

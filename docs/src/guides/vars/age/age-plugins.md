@@ -33,8 +33,8 @@ If you want to use `fido2 tokens` to encrypt your secret instead of the normal a
 
 > [!TIP]
 >
-> - On Linux the age secret key is located at `~/.config/sops/age/keys.txt`
-> - On macOS it is located at `/Users/admin/Library/Application Support/sops/age/keys.txt`
+> - On Linux the age secret key is located at `~/.config/sept/age/keys.txt`
+> - On macOS it is located at `/Users/admin/Library/Application Support/sept/age/keys.txt`
 
 **Before**:
 

@@ -4,12 +4,12 @@ from pathlib import Path
 
 from sept_lib.git import commit_files
 
-from . import sops
+from . import age
+from .age import write_keys
 from .folders import (
-    sops_users_folder,
+    age_users_folder,
 )
 from .secrets import update_secrets
-from .sops import write_keys
 
 log = logging.getLogger(__name__)
 
@@ -17,11 +17,11 @@ log = logging.getLogger(__name__)
 def add_user(
     sept_dir: Path,
     name: str,
-    keys: Iterable[sops.SopsKey],
+    keys: Iterable[age.AgeKey],
     force: bool,
     flake_dir: Path,
 ) -> None:
-    path = sops_users_folder(sept_dir) / name
+    path = age_users_folder(sept_dir) / name
 
     write_keys(path, keys, overwrite=force)
     updated_paths = [path]

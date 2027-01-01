@@ -2,12 +2,12 @@ import logging
 import shutil
 from typing import TYPE_CHECKING
 
-from sept_cli.secrets.folders import sops_secrets_folder
+from sept_cli.secrets.age import load_age_plugins
+from sept_cli.secrets.folders import age_secrets_folder
 from sept_cli.secrets.machines import has_machine, remove_machine
 from sept_cli.secrets.secrets import (
     list_secrets,
 )
-from sept_cli.secrets.sops import load_age_plugins
 
 from sept_lib.dirs import specific_machine_dir
 from sept_lib.machines.inventory import remove_from_inventory
@@ -39,13 +39,13 @@ def delete_machine(machine: Machine) -> None:
         shutil.rmtree(folder)
 
     # The machine's age key, and secrets from before vars
-    sops_folder = sops_secrets_folder(machine.flake.path)
+    age_folder = age_secrets_folder(machine.flake.path)
 
     def filter_fn(secret_name: str) -> bool:
         return secret_name.startswith(f"{machine.name}-")
 
     for secret_name in list_secrets(machine.flake.path, filter_fn):
-        secret_path = sops_folder / secret_name
+        secret_path = age_folder / secret_name
         changed_paths.append(secret_path)
         shutil.rmtree(secret_path)
 

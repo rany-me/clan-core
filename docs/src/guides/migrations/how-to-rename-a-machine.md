@@ -17,7 +17,7 @@ Renaming `oldbox` to `newbox`.
 | Vars | `vars/per-machine/<name>/` |
 | Inventory | `sept.nix`, `inventory.machines`, and `inventory.json` |
 | Other machines | `.nix` files that mention this machine by name |
-| Secrets | `sops/` directories and symlinks |
+| Secrets | `age/` directories and symlinks |
 
 ## 1. Grep first
 
@@ -37,7 +37,7 @@ Sept discovers machines by directory name.
 
 The `-T` flag prevents `mv` from putting `oldbox` inside an existing `newbox` directory.
 
-## 3. Rename the vars and sops directories
+## 3. Rename the vars and age directories
 
 `rename.sh`:
 
@@ -47,12 +47,12 @@ NEWNAME=bob
 
 mv -T vars/per-machine/$OLDNAME vars/per-machine/$NEWNAME
 
-for d in sops/secrets/$OLDNAME-*; do
+for d in age/secrets/$OLDNAME-*; do
     mv -T "$d" "${d/$OLDNAME-/$NEWNAME-}"
 done
 
 # fixup symlinks
-find sops/ -type l -lname "*machines/$OLDNAME*" | while read link; do
+find age/ -type l -lname "*machines/$OLDNAME*" | while read link; do
     dir=$(dirname "$link")
     target=$(readlink "$link" | sed "s|machines/$OLDNAME|machines/$NEWNAME|")
     rm "$link"
@@ -136,7 +136,7 @@ sept vars list newbox
 nix eval .#nixosConfigurations.newbox.config.networking.hostName
 nix eval .#nixosConfigurations.newbox.config.system.build.toplevel.drvPath
 
-find sops/ vars/ -type l ! -exec test -e {} \; -print 2>/dev/null
+find age/ vars/ -type l ! -exec test -e {} \; -print 2>/dev/null
 # Check for any broken symlink
 grep -rn "oldbox" --include="*.nix" --include="*.json" . | grep -v '.git/'
 # Check if the old name is still referenced

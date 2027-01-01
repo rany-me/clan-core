@@ -1,10 +1,10 @@
 import dataclasses
-import json
 from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
-from sept_cli.secrets.folders import sops_secrets_folder
+from sept_cli.secrets.age import get_recipients
+from sept_cli.secrets.folders import age_secrets_folder
 from sept_cli.tests.helpers import cli
 
 
@@ -14,12 +14,12 @@ class KeyPair:
     privkey: str
 
 
-class SopsSetup:
+class AgeSetup:
     """Hold a list of key pairs and create an "admin" user in the sept.
 
     The first key in the list is used as the admin key and
     the private part of the key is exposed in the
-    `SOPS_AGE_KEY` environment variable, the others can
+    `SEPT_AGE_KEY` environment variable, the others can
     be used to add machines or other users.
     """
 
@@ -75,36 +75,20 @@ def age_keys() -> list[KeyPair]:
 
 
 @pytest.fixture
-def sops_setup(
+def age_setup(
     monkeypatch: pytest.MonkeyPatch,
-) -> SopsSetup:
-    monkeypatch.setenv("SOPS_AGE_KEY", KEYS[0].privkey)
-    return SopsSetup(KEYS)
+) -> AgeSetup:
+    monkeypatch.setenv("SEPT_AGE_KEY", KEYS[0].privkey)
+    return AgeSetup(KEYS)
 
 
-# louis@(2025-03-10): right now this is specific to the `sops/secrets` folder,
-# but we could make it generic to any sops file if the need arises.
 def assert_secrets_file_recipients(
     flake_path: Path,
     secret_name: str,
     expected_age_recipients_keypairs: Iterable["KeyPair"],
     err_msg: str | None = None,
 ) -> None:
-    """Checks that the recipients of a secrets file matches expectations.
-
-    This looks up the `secret` file for `secret_name` in the `sops` directory
-    under `flake_path`.
-
-    :param err_msg: in case of failure, if you gave an error message then it
-       will be displayed, otherwise pytest will display the two different sets
-       of recipients.
-    """
-    sops_file = sops_secrets_folder(flake_path) / secret_name / "secret"
-    with sops_file.open("rb") as fp:
-        sops_data = json.load(fp)
-    age_recipients = {each["recipient"] for each in sops_data["sops"]["age"]}
-    expected_age_recipients = {pair.pubkey for pair in expected_age_recipients_keypairs}
-    if not err_msg:
-        assert age_recipients == expected_age_recipients
-        return
-    assert age_recipients == expected_age_recipients, err_msg
+    """Check whom a secret in `age/secrets` is encrypted for."""
+    recipients = get_recipients(age_secrets_folder(flake_path) / secret_name)
+    actual = {key.pubkey for key in recipients.users | recipients.machines}
+    assert actual == {pair.pubkey for pair in expected_age_recipients_keypairs}, err_msg

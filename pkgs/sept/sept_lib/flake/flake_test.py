@@ -1,9 +1,11 @@
+import json
 import logging
 from pathlib import Path
 
 import pytest
 from sept_cli.tests.fixtures_flakes import SeptFlake, create_test_machine_config
 
+from sept_lib.cmd import run
 from sept_lib.errors import CmdOut, SeptCmdError
 from sept_lib.flake.flake import (
     Flake,
@@ -12,7 +14,9 @@ from sept_lib.flake.flake import (
     SeptSelectError,
     parse_selector,
     selectors_as_dict,
+    selectors_as_json,
 )
+from sept_lib.nix import nix_command
 
 log = logging.getLogger(__name__)
 
@@ -174,6 +178,66 @@ def test_select() -> None:
         test_cache.select(parse_selector("testdict2.x.z.{a}"))
     with pytest.raises(KeyError):
         test_cache.select(parse_selector("testdict2.x.z.{a,?b}"))
+
+
+def test_apply_selectors() -> None:
+    """Evaluate select.nix on selectors parsed by parse_selector."""
+    testdata = {
+        "somedict": {
+            "hello": "world",
+            "foo": {"something": {"x": "hi", "y": "there", "z": "sup"}},
+            "foo.bar": "baz",
+            "foo.baz": "bar",
+            "foo,baz": "foo",
+        },
+        "somelists": [
+            {"name": "foo", "data": {"a": ":)"}},
+            {"name": "bar", "data": {"b": ":|"}},
+            {"name": "baz", "data": {"c": ":("}},
+        ],
+        "null": None,
+    }
+    cases = {
+        "somelists.0.name": "foo",
+        "somelists.*.name": ["foo", "bar", "baz"],
+        "somelists.{0,2}.name": ["foo", "baz"],
+        "somelists.?2.data.c": [":("],
+        "somelists.?3": [],
+        "somedict.hello": "world",
+        'somedict."foo.bar"': "baz",
+        "somedict.foo.something.{x,y}": {"x": "hi", "y": "there"},
+        "somedict.foo.something.*": {"x": "hi", "y": "there", "z": "sup"},
+        'somedict.{"foo.bar",foo.baz,"foo,baz"}': {
+            "foo.bar": "baz",
+            "foo.baz": "bar",
+            "foo,baz": "foo",
+        },
+        "somedict.foo.?something.x": {"something": "hi"},
+        "somedict.foo.?nothing.x": {},
+        "somedict.foo.something.{?x,?z,?a}": {"x": "hi", "z": "sup"},
+        "null.{?no}": {},
+        "null.?no": {},
+        "null.{}": {},
+    }
+    select_nix = Path(__file__).parent / "select.nix"
+    args = json.dumps(
+        {
+            "testdata": testdata,
+            "selectors": [
+                json.loads(selectors_as_json(parse_selector(selector)))
+                for selector in cases
+            ],
+        }
+    )
+    expr = f"""
+        let
+          applySelectors = ({select_nix.read_text()});
+          args = builtins.fromJSON ''{args}'';
+        in
+          map (selectors: applySelectors selectors args.testdata) args.selectors
+    """
+    results = json.loads(run(nix_command(["eval", "--json", "--expr", expr])).stdout)
+    assert dict(zip(cases, results, strict=True)) == cases
 
 
 def test_out_path() -> None:

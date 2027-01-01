@@ -39,7 +39,7 @@
           # on every eval, which made sept-pytest-with-core 10-20x slower.
           # 2.35 avoids the copy.
           nix = pkgs.nixVersions.nix_2_35;
-          inherit (inputs) nixpkgs nix-select;
+          inherit (inputs) nixpkgs;
           inherit (self.legacyPackages.${system}) setupNixInNix;
           pythonRuntime = pkgs.python3;
           sept-src-path = septSrcWithVendoredDeps;
@@ -50,7 +50,7 @@
           ];
         };
         sept-full = pkgs.callPackage ./default.nix {
-          inherit (inputs) nixpkgs nix-select;
+          inherit (inputs) nixpkgs;
           inherit (self.legacyPackages.${system}) setupNixInNix;
           sept-src-path = septSrcWithVendoredDeps;
           pythonRuntime = pkgs.python3;

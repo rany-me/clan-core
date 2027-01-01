@@ -134,8 +134,3 @@ def runtime_deps_flake() -> Path:
 def nixpkgs_source() -> Path:
     """Returns the path to the nixpkgs source tree."""
     return (runtime_deps_flake() / "nixpkgs").resolve()
-
-
-def select_source() -> Path:
-    """Returns the path to the nix-select source."""
-    return (runtime_deps_flake() / "nix-select").resolve()

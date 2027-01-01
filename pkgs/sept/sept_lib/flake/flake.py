@@ -13,7 +13,7 @@ from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING, Any
 
 from sept_lib.cmd import Log, RunOpts, run
-from sept_lib.dirs import select_source, sept_tmp_dir
+from sept_lib.dirs import sept_tmp_dir
 from sept_lib.errors import SeptCmdError, SeptError
 from sept_lib.nix import (
     current_system,
@@ -998,30 +998,23 @@ class Flake:
 
         config = nix_config()
 
-        select_hash = "@select_hash@"
-        if not select_hash.startswith("sha256-"):
-            select_flake = Flake(str(select_source()), nix_options=nix_options)
-            select_flake.invalidate_cache()
-            if select_flake.hash is None:
-                msg = "this should be impossible as invalidate_cache() should always set `hash`"
-                raise SeptError(msg)
-            select_hash = select_flake.hash
+        # Embedded as text, since pure evaluation can't import it by path
+        apply_selectors = (Path(__file__).parent / "select.nix").read_text()
 
         # fmt: off
         nix_code = f"""
             let
               flake = builtins.getFlake "path:{self.store_path}?narHash={self.hash}";
-              selectLib = (
-                builtins.getFlake
-                  "path:{select_source()}?narHash={select_hash}"
-              ).lib;
+              applySelectors = (
+                {apply_selectors}
+              );
             in
               derivation {{
                 name = "sept-flake-select";
                 result = builtins.toJSON [
                     {" ".join(
                         [
-                            f"(selectLib.applySelectors (builtins.fromJSON ''{attr}'') flake)"
+                            f"(applySelectors (builtins.fromJSON ''{attr}'') flake)"
                             for attr in str_selectors
                         ]
                     )}

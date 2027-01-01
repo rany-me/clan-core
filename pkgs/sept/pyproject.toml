@@ -26,6 +26,7 @@ sept_cli = [
 ]
 sept_lib = [
     "**/allowed-packages.json",
+    "flake/select.nix",
     "ssh/*.sh",
 ]
 

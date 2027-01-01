@@ -14,9 +14,6 @@
 
     treefmt-nix.url = "github:numtide/treefmt-nix";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
-
-    nix-select.url = "github:rany-me/nix-select";
-    nix-select.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs =

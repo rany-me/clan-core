@@ -40,26 +40,6 @@
         "type": "github"
       }
     },
-    "nix-select": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1798406405,
-        "narHash": "sha256-9pccgqCvslXN2GxWOvtma1LPMM+xogHQtoE6nbqs8OA=",
-        "owner": "rany-me",
-        "repo": "nix-select",
-        "rev": "b5a0cabd0800d48fc9c034ff639ebea04243a864",
-        "type": "github"
-      },
-      "original": {
-        "owner": "rany-me",
-        "repo": "nix-select",
-        "type": "github"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1798263493,
@@ -80,7 +60,6 @@
       "inputs": {
         "disko": "disko",
         "flake-parts": "flake-parts",
-        "nix-select": "nix-select",
         "nixpkgs": "nixpkgs",
         "systems": "systems",
         "treefmt-nix": "treefmt-nix"

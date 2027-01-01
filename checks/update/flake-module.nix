@@ -62,7 +62,6 @@
                         --override-input sept ${sept-flake} \
                         --override-input sept/flake-parts ${self.inputs.flake-parts} \
                         --override-input sept/treefmt-nix ${self.inputs.treefmt-nix} \
-                        --override-input sept/nix-select ${self.inputs.nix-select} \
                         --override-input sept/disko ${self.inputs.disko} \
                         --override-input sept/systems ${self.inputs.systems}
                     '';

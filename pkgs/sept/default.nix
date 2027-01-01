@@ -1,7 +1,6 @@
 {
   # callPackage args
   installShellFiles,
-  jq,
   lib,
   nix,
   pkgs,
@@ -10,7 +9,6 @@
   # custom args
   sept-src-path,
   includedRuntimeDeps,
-  nix-select,
   nixpkgs,
   pythonRuntime,
   setupNixInNix,
@@ -70,21 +68,15 @@ let
 
   cliSource =
     source:
-    runCommand "sept-source"
-      {
-        nativeBuildInputs = [ jq ];
-      }
-      ''
-        cp -r ${source} $out
-        chmod -R +w $out
+    runCommand "sept-source" { } ''
+      cp -r ${source} $out
+      chmod -R +w $out
 
-        # In cases where the devshell created this file, this will already exist
-        rm -f $out/sept_lib/runtime-deps
+      # In cases where the devshell created this file, this will already exist
+      rm -f $out/sept_lib/runtime-deps
 
-        substituteInPlace $out/sept_lib/flake/flake.py \
-          --replace-fail '@select_hash@' "$(jq -r '.nodes."nix-select".locked.narHash' ${../../flake.lock})"
-        ln -sf ${runtimeDepsFlake} $out/sept_lib/runtime-deps
-      '';
+      ln -sf ${runtimeDepsFlake} $out/sept_lib/runtime-deps
+    '';
 
   sourceWithoutTests = cliSource (
     nixFilter.filter {
@@ -107,12 +99,9 @@ let
   );
   sourceWithTests = cliSource ./.;
 
-  # Create a single runtime flake that bundles all dependencies for sept
-  # This flake includes:
-  # - nixpkgs: for nix-shell package dependencies (via --inputs-from)
-  # - nix-select: for efficient attribute selection from flakes
-  # Having one flake with a locked flake.lock ensures offline reproducibility
-  # and reduces store size compared to separate flakes
+  # Create a runtime flake that provides nixpkgs for nix-shell package
+  # dependencies (via --inputs-from). Its locked flake.lock ensures offline
+  # reproducibility.
   runtimeDepsFlake =
     runCommand "sept-runtime"
       {
@@ -126,16 +115,13 @@ let
 
           inputs = {
             nixpkgs.url = "path://${nixpkgs}";
-            nix-select.url = "path://${nix-select}";
-            nix-select.inputs.nixpkgs.follows = "nixpkgs";
           };
 
           outputs = _: { };
         }
         EOF
-        # Symlink sources for direct access
+        # Symlink the source for direct access
         ln -sf ${nixpkgs} $out/nixpkgs
-        ln -sf ${nix-select} $out/nix-select
         HOME=$TMPDIR nix flake update --flake $out \
           --store ./. \
           --extra-experimental-features 'nix-command flakes'
@@ -248,7 +234,6 @@ pythonRuntime.pkgs.buildPythonApplication {
                 pkgs.stdenvNoCC
                 pkgs.openssh
                 pkgs.shellcheck-minimal
-                nix-select
 
                 # Build dependencies for impure tests
                 pkgs.buildPackages.lndir
@@ -309,9 +294,6 @@ pythonRuntime.pkgs.buildPythonApplication {
 
   # Nixpkgs doesn't get copied from `src` as it's not in `package-data` in `pyproject.toml`
   # as it significantly slows down the build so we copy it again here
-  # We don't copy `select` using `package-data` as Python globs don't include hidden directories
-  # leading to a different NAR hash and copying it here would also lead to `patchShebangs`
-  # changing the contents
   postInstall = ''
     cp -r ${runtimeDepsFlake} $out/${pythonRuntime.sitePackages}/sept_lib/runtime-deps
     installShellCompletion --bash --name sept \

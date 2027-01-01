@@ -539,7 +539,7 @@ def test_create_age_age_secrets(
     # check public key exists
     assert (flake.path / "age" / "users" / "user").is_dir()
     # check private key exists
-    assert (flake.temporary_home / ".config" / "age" / "age" / "keys.txt").is_file()
+    assert (flake.temporary_home / ".config" / "sept" / "age" / "keys.txt").is_file()
     # it should still work, even if the keys already exist
     shutil.rmtree(flake.path / "age" / "users" / "user")
     cli.run(["vars", "keygen", "--flake", str(flake.path), "--user", "user"])

@@ -68,7 +68,7 @@ Sept no longer sets `networking.hostId`, `boot.zfs.forceImportRoot`, `services.z
 Secrets are age files, without sops around them, and Sept decrypts them on the machine instead of sops-nix:
 
 - `sops/` is `age/`, and a secret has the [files described here](../guides/vars/age/secrets.md). Run `scripts/migrate-sops-to-age.py` of Sept in your flake to convert secrets of the sops backend. Export vars of other backends and import them into that one first.
-- `SOPS_AGE_KEY` and `SOPS_AGE_KEY_FILE` are `SEPT_AGE_KEY` and `SEPT_AGE_KEY_FILE`, and `keys.txt` moves from `sops/age` to `sept/age` in the same configuration directory
+- `SOPS_AGE_KEY`, `SOPS_AGE_KEY_FILE` and `SOPS_AGE_KEY_CMD` are `SEPT_AGE_KEY`, `SEPT_AGE_KEY_FILE` and `SEPT_AGE_KEY_CMD`, and `keys.txt` moves from `sops/age` to `sept/age` in the same configuration directory
 - The `sops-nix` input and module are gone. `sops.templates` is `sept.vars.templates`, and `config.sops.placeholder."vars/..."` is `config.sept.vars.generators.<name>.files.<name>.placeholder`.
 - `sops.age.sshKeyPaths` and `sops.age.keyFile` are `sept.vars.age.identityPaths`, and `sops.useSystemdActivation` is `sept.vars.useSystemdActivation`
 - `sops-install-secrets.service` is `sept-install-secrets.service`

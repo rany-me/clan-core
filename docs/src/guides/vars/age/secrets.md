@@ -21,7 +21,14 @@ There are two files because age refuses to encrypt one for both post-quantum and
 sept vars keygen
 ```
 
-This looks for an age key in `$SEPT_AGE_KEY`, `$SEPT_AGE_KEY_FILE` and `keys.txt`, and generates one if there is none. It then adds the public key to `age/users/<name>/`, where `<name>` is your login name unless you pass `--user`.
+This uses your age key, and generates one if there is none. Sept takes the key from the first of these that is set:
+
+1. `$SEPT_AGE_KEY`, the key itself
+2. `$SEPT_AGE_KEY_FILE`, a file with it
+3. `$SEPT_AGE_KEY_CMD`, a command that prints it, for example from a password manager. It only runs when the key is needed. It is not run in a shell.
+4. `keys.txt`
+
+It then adds the public key to `age/users/<name>/`, where `<name>` is your login name unless you pass `--user`.
 
 The file is `~/.config/sept/age/keys.txt` on Linux and `~/Library/Application Support/sept/age/keys.txt` on macOS.
 

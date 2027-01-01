@@ -50,6 +50,16 @@ AGE-SECRET-KEY-1QQPQZRFR7ZZ2WCV...
 AGE-PLUGIN-FIDO2-HMAC-1QQPQZRFR7ZZ2WCV...
 ```
 
+### Several YubiKeys
+
+With the identities of several YubiKeys in `keys.txt`, the plugin asks for the ones that are not plugged in. To use whichever is, let the plugin print its identity instead:
+
+```bash
+export SEPT_AGE_KEY_CMD="age-plugin-yubikey --identity"
+```
+
+Add the public keys of all of them to your user, so that each can decrypt alone.
+
 ### Configuring Plugins
 
 List the plugins in `sept.nix`. An entry is the name of a package in nixpkgs, or a flake reference:

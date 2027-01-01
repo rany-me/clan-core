@@ -1,10 +1,12 @@
 import dataclasses
 import enum
+import functools
 import hashlib
 import json
 import logging
 import os
 import re
+import shlex
 import subprocess
 from collections.abc import Iterable
 from pathlib import Path
@@ -39,66 +41,69 @@ class KeyType(enum.Enum):
         return None
 
     def collect_public_keys(self) -> list["AgeKey"]:
-        keyring = []
+        identity = load_admin_identity()
+        if identity is None:
+            return []
+        try:
+            public_keys = get_public_age_keys(identity.content)
+        except SeptError as e:
+            msg = f"Failed to read age keys from {identity.source}"
+            raise SeptError(msg) from e
+        for public_key in public_keys:
+            log.debug(f"Found age public key in {identity.source}: {public_key}")
+        return [
+            AgeKey(pubkey=key, username="", key_type=self, source=identity.source)
+            for key in public_keys
+        ]
 
-        def maybe_read_from_path(key_path: Path) -> None:
-            try:
-                # as in parse.go in age:
-                content = Path(key_path).read_text().strip()
 
-                try:
-                    for public_key in get_public_age_keys(content):
-                        log.debug(
-                            f"Found age public key from a private key "
-                            f"in {key_path}: {public_key}",
-                        )
+@dataclasses.dataclass(frozen=True)
+class AdminIdentity:
+    """The private keys of the admin, or what a plugin needs to find them."""
 
-                        keyring.append(
-                            AgeKey(
-                                pubkey=public_key,
-                                username="",
-                                key_type=self,
-                                source=str(key_path),
-                            ),
-                        )
-                except SeptError as e:
-                    error_msg = f"Failed to read age keys from {key_path}"
-                    raise SeptError(error_msg) from e
+    content: str = dataclasses.field(repr=False)
+    source: str
 
-            except FileNotFoundError:
-                return
-            except OSError as ex:
-                log.warning(f"Could not read age keys from {key_path}", exc_info=ex)
 
-        if keys := os.environ.get("SEPT_AGE_KEY"):
-            # age reads identities line by line, see parse.go in age.
-            content = keys.strip()
+@functools.cache
+def _run_key_command(command: str) -> str:
+    """Return what the command prints. It runs once, as it may ask for a touch."""
+    try:
+        result = run(
+            shlex.split(command),
+            RunOpts(
+                # Not part of an error either, as the output is secret
+                check=False,
+                log=Log.NONE,
+                needs_user_terminal=True,
+            ),
+        )
+    except (OSError, ValueError) as e:
+        msg = f"Could not run SEPT_AGE_KEY_CMD: {e}"
+        raise SeptError(msg) from e
+    if result.returncode != 0 or not result.stdout.strip():
+        msg = f"SEPT_AGE_KEY_CMD did not print a key: {command}"
+        raise SeptError(msg, description=result.stderr.strip() or None)
+    return result.stdout
 
-            try:
-                for public_key in get_public_age_keys(content):
-                    log.debug(
-                        f"Found age public key from a private key "
-                        f"in the environment (SEPT_AGE_KEY): {public_key}",
-                    )
 
-                    keyring.append(
-                        AgeKey(
-                            pubkey=public_key,
-                            username="",
-                            key_type=self,
-                            source="SEPT_AGE_KEY",
-                        ),
-                    )
-            except SeptError as e:
-                error_msg = "Failed to read age keys from SEPT_AGE_KEY"
-                raise SeptError(error_msg) from e
+def load_admin_identity() -> AdminIdentity | None:
+    """Find the private keys of the admin. The first source that is set counts."""
+    if keys := os.environ.get("SEPT_AGE_KEY"):
+        return AdminIdentity(keys, "SEPT_AGE_KEY")
+    if not os.environ.get("SEPT_AGE_KEY_FILE") and (
+        command := os.environ.get("SEPT_AGE_KEY_CMD")
+    ):
+        return AdminIdentity(_run_key_command(command), "SEPT_AGE_KEY_CMD")
 
-        elif key_path := os.environ.get("SEPT_AGE_KEY_FILE"):
-            maybe_read_from_path(Path(key_path))
-        else:
-            maybe_read_from_path(user_config_dir() / "age/age/keys.txt")
-
-        return keyring
+    path = default_admin_private_key_path()
+    try:
+        return AdminIdentity(path.read_text(), str(path))
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        log.warning(f"Could not read age keys from {path}", exc_info=e)
+        return None
 
 
 @dataclasses.dataclass(frozen=True, order=True)
@@ -296,7 +301,7 @@ def default_admin_private_key_path() -> Path:
     raw_path = os.environ.get("SEPT_AGE_KEY_FILE")
     if raw_path:
         return Path(raw_path)
-    return user_config_dir() / "age" / "age" / "keys.txt"
+    return user_config_dir() / "sept" / "age" / "keys.txt"
 
 
 def maybe_get_admin_public_keys() -> list[AgeKey] | None:
@@ -406,18 +411,18 @@ def encrypt_file(
 
 def decrypt_file(path: Path, age_plugins: list[str]) -> bytes:
     """Decrypt a file with the private keys of the admin."""
+    identity = load_admin_identity()
+    if identity is None:
+        msg = f"Could not decrypt {path}: no age key found"
+        raise SeptError(msg)
     opts = RunOpts(
+        input=identity.content.encode(),
+        sensitive_input=True,
         error_msg=f"Could not decrypt {path}",
         # Plugins ask for a PIN on the terminal
         needs_user_terminal=True,
     )
-    if keys := os.environ.get("SEPT_AGE_KEY"):
-        identity = "-"
-        opts.input = keys.encode()
-        opts.sensitive_input = True
-    else:
-        identity = str(default_admin_private_key_path())
-    return age_run(["--decrypt", "--identity", identity, str(path)], age_plugins, opts)
+    return age_run(["--decrypt", "--identity", "-", str(path)], age_plugins, opts)
 
 
 def get_recipients(secret_path: Path) -> Recipients:

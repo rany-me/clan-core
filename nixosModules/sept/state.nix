@@ -29,6 +29,50 @@ let
     )
   );
 
+  # What environment.persistence keeps, whether or not it was declared in sept.state
+  persisted = lib.concatMap (
+    storage:
+    lib.concatMap (
+      { directories, files, ... }:
+      map (directory: {
+        path = directory.dirPath;
+        type = "directory";
+        source = directory.persistentStoragePath + directory.dirPath;
+      }) directories
+      ++ map (file: {
+        path = file.filePath;
+        type = "file";
+        source = file.persistentStoragePath + file.filePath;
+      }) files
+    ) ([ storage ] ++ lib.attrValues storage.users)
+  ) (lib.filter (storage: storage.enable) (lib.attrValues config.environment.persistence));
+  persistedDirectories = map (entry: entry.path) (
+    lib.filter (entry: entry.type == "directory") persisted
+  );
+
+  mounts = lib.attrValues config.fileSystems;
+  onDisk =
+    path:
+    let
+      mount = lib.foldl' (
+        found: fs:
+        if
+          isUnder fs.mountPoint path
+          && (found == null || lib.stringLength fs.mountPoint > lib.stringLength found.mountPoint)
+        then
+          fs
+        else
+          found
+      ) null mounts;
+    in
+    mount != null
+    && !lib.elem mount.fsType [
+      "tmpfs"
+      "ramfs"
+    ];
+  # Of a path on the machine
+  survives = path: isUnderAny persistedDirectories path || onDisk path;
+
   # Units can keep state that nobody declared. Only StateDirectory shows it at evaluation.
   stateDirectories =
     services:
@@ -42,7 +86,7 @@ let
         lib.optionals service.enable (
           map (name: {
             inherit unit;
-            directory = "/var/lib/${lib.head (lib.splitString ":" name)}";
+            path = "/var/lib/${lib.head (lib.splitString ":" name)}";
           }) (lib.filter (name: name != "") names)
         )
       ) services
@@ -51,47 +95,158 @@ let
   undeclared =
     {
       services,
-      kept,
+      isKept,
       volatile,
     }:
-    lib.filter (
-      { directory, ... }:
-      # DynamicUser moves the directory to /var/lib/private
-      !isUnderAny (kept ++ volatile) directory
-      && !isUnderAny kept "/var/lib/private/${lib.removePrefix "/var/lib/" directory}"
-    ) (stateDirectories services);
-
-  volatileOf = lib.concatMap (entry: entry.volatile);
-
-  undeclaredOnHost = undeclared {
-    inherit (config.systemd) services;
-    kept =
-      lib.concatMap (storage: map (directory: directory.dirPath) storage.directories) (
-        lib.attrValues config.environment.persistence
+    map
+      (
+        { unit, path }:
+        {
+          inherit path;
+          type = "directory";
+          source = null;
+          status = "undeclared";
+          by = unit;
+        }
       )
-      ++ lib.filter (path: path != "/") (lib.attrNames config.fileSystems);
-    volatile = volatileOf hostEntries;
-  };
-
-  undeclaredInGuests = lib.mapAttrs (
-    name: container:
-    undeclared {
-      inherit (container.config.systemd) services;
-      kept = map (mount: lib.head (lib.splitString ":" mount.mountPoint)) (
-        lib.attrValues container.bindMounts
+      (
+        lib.filter (
+          { path, ... }:
+          # DynamicUser moves the directory to /var/lib/private
+          !isUnderAny volatile path
+          && !isKept path
+          && !isKept "/var/lib/private/${lib.removePrefix "/var/lib/" path}"
+        ) (stateDirectories services)
       );
-      # linger-users recreates this one from the configuration
-      volatile = [ "/var/lib/systemd/linger" ] ++ volatileOf (guestEntries.${name} or [ ]);
-    }
-  ) (lib.filterAttrs (_: container: container.ephemeral) config.containers);
 
-  undeclaredWarning =
-    where: found:
-    lib.optional (found != [ ]) ''
-      These services keep state ${where} that is lost on reboot:
-      ${lib.concatMapStringsSep "\n" ({ unit, directory }: "  ${directory} (${unit})") found}
-      Add each to `directories` in sept.state to keep it, or to `volatile` to accept the loss.
-    '';
+  volatileEntries = lib.mapAttrsToList (
+    name: entry:
+    map (path: {
+      inherit path;
+      type = "directory";
+      source = null;
+      status = "volatile";
+      by = "sept.state.${name}";
+    }) entry.volatile
+  );
+
+  # The entries of sept.state that declare a path, or else the option it came from
+  declaredBy =
+    container: path: fallback:
+    let
+      names = lib.attrNames (
+        lib.filterAttrs (
+          _: entry:
+          entry.container == container
+          && (lib.elem path entry.files || lib.any ({ directory, ... }: directory == path) entry.directories)
+        ) state
+      );
+    in
+    if names == [ ] then fallback else lib.concatMapStringsSep ", " (name: "sept.state.${name}") names;
+
+  statusOf = source: if survives source then "kept" else "undeclared";
+
+  hostReport =
+    let
+      volatile = lib.filterAttrs (_: entry: entry.container == null) state;
+      # Without impermanence, paths stay where they are
+      inPlace = type: path: {
+        inherit path type;
+        source = path;
+      };
+    in
+    map
+      (
+        entry:
+        entry
+        // {
+          status = statusOf entry.source;
+          by = declaredBy null entry.path "environment.persistence";
+        }
+      )
+      (
+        persisted
+        ++ lib.optionals (!cfg.enable) (
+          lib.concatMap (
+            entry:
+            map ({ directory, ... }: inPlace "directory" directory) entry.directories
+            ++ map (inPlace "file") entry.files
+          ) hostEntries
+        )
+      )
+    ++ lib.concatLists (volatileEntries volatile)
+    ++ undeclared {
+      inherit (config.systemd) services;
+      isKept = survives;
+      volatile = lib.concatMap (entry: entry.volatile) hostEntries;
+    };
+
+  guestReport =
+    name: container:
+    let
+      declared = lib.filterAttrs (_: entry: entry.container == name) state;
+      writable = lib.filter (
+        mount:
+        !mount.isReadOnly
+        # Devices and sockets
+        && !isUnderAny [
+          "/dev"
+          "/proc"
+          "/run"
+          "/sys"
+        ] mount.source
+      ) guestMounts;
+      guestMounts = lib.mapAttrsToList (_: mount: {
+        path = lib.head (lib.splitString ":" mount.mountPoint);
+        source = if mount.hostPath == null then mount.mountPoint else mount.hostPath;
+        inherit (mount) isReadOnly;
+      }) container.bindMounts;
+      # Keep in sync with nixos-containers.nix
+      root =
+        if lib.versionAtLeast config.system.stateVersion "22.05" then
+          "/var/lib/nixos-containers/${name}"
+        else
+          "/var/lib/containers/${name}";
+    in
+    map (mount: {
+      inherit (mount) path source;
+      type = "directory";
+      status = statusOf mount.source;
+      by = declaredBy name mount.path "containers.${name}.bindMounts";
+    }) writable
+    ++ lib.concatLists (volatileEntries declared)
+    ++ (
+      if container.ephemeral then
+        undeclared {
+          inherit (container.config.systemd) services;
+          isKept = isUnderAny (map (mount: mount.path) guestMounts);
+          # linger-users recreates the first from the configuration
+          volatile = [
+            "/var/lib/systemd/linger"
+          ]
+          ++ lib.concatMap (entry: entry.volatile) (lib.attrValues declared);
+        }
+      else
+        [
+          {
+            path = "/";
+            type = "directory";
+            source = root;
+            status = statusOf root;
+            by = "containers.${name}";
+          }
+        ]
+    );
+
+  report =
+    map (entry: { container = null; } // entry) hostReport
+    ++ lib.concatLists (
+      lib.mapAttrsToList (
+        name: container: map (entry: { container = name; } // entry) (guestReport name container)
+      ) config.containers
+    );
+
+  lost = lib.filter (entry: entry.status == "undeclared") report;
 
   directoryType = types.submodule {
     options = {
@@ -119,6 +274,20 @@ let
 in
 {
   options.sept = {
+    # What `sept state` shows. Must match pkgs/sept/sept_lib/state.py.
+    stateReport = mkOption {
+      type = types.raw;
+      internal = true;
+      readOnly = true;
+      description = "All known state of the machine and its containers.";
+      default = {
+        impermanent = cfg.enable;
+        entries = map (lib.mapAttrs (
+          _: value: if lib.isString value then builtins.unsafeDiscardStringContext value else value
+        )) report;
+      };
+    };
+
     impermanence = {
       enable = mkOption {
         type = types.bool;
@@ -240,13 +409,17 @@ in
         }
       ];
 
-      warnings =
-        undeclaredWarning "on ${machineName}" undeclaredOnHost
-        ++ lib.concatLists (
-          lib.mapAttrsToList (
-            name: undeclaredWarning "in the container ${name} on ${machineName}"
-          ) undeclaredInGuests
-        );
+      warnings = lib.optional (lost != [ ]) ''
+        ${machineName} loses this state on reboot:
+        ${lib.concatMapStringsSep "\n" (
+          entry:
+          "  ${
+              lib.optionalString (entry.container != null) "${entry.container}: "
+            }${entry.path} (${entry.by})"
+        ) lost}
+        Add each to `directories` in sept.state to keep it, or to `volatile` to accept the loss.
+        A mount must come from a file system on disk.
+      '';
     })
 
     {

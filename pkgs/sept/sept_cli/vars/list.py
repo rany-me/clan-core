@@ -1,19 +1,15 @@
 import argparse
-import os
-import sys
 from dataclasses import dataclass
 
 from sept_cli.completions import add_dynamic_completer, complete_machines
-from sept_lib.colors import AnsiColor, color
+from sept_cli.output import colored, tree_branch
+from sept_lib.colors import AnsiColor
 from sept_lib.flake import require_flake
 from sept_lib.machines.machines import Machine
 from sept_lib.vars._types import PerMachine, Shared
 from sept_lib.vars.generator import Generator
 from sept_lib.vars.list import get_machine_vars, get_sept_generators
 from sept_lib.vars.var import Var
-
-# https://no-color.org
-DISABLE_COLOR = not sys.stdout.isatty() or os.environ.get("NO_COLOR", "") != ""
 
 # Marks a secret var. A filled circle reads as "closed".
 SECRET_GLYPH = "●"  # noqa: S105 - a glyph, not a credential
@@ -27,19 +23,6 @@ LEGEND = (
 
 # Space between 2 columns.
 GAP = "  "
-
-
-def colored(text: str, fg: AnsiColor) -> str:
-    if DISABLE_COLOR:
-        return text
-    return color(text, fg=fg)
-
-
-def tree_branch(is_last: bool) -> tuple[str, str]:
-    """Return the branch symbol of an entry and the prefix for its children."""
-    if is_last:
-        return "└── ", "    "
-    return "├── ", "│   "
 
 
 @dataclass

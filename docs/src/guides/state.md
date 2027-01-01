@@ -45,9 +45,37 @@ sept.state.app.directories = [
 
 The container becomes ephemeral, and the directory is stored in `/persist/containers/web/var/lib/web`. Users and groups are those of the container. Set `sept.impermanence.containersPath` to store containers elsewhere.
 
+## List State
+
+```bash
+sept state list my-server
+```
+
+```text
+● kept  ○ lost on reboot, as declared  ✗ lost on reboot, undeclared
+
+my-server
+├── machine
+│   ├── ✗ /var/lib/app      -                                    app
+│   ├── ○ /var/lib/btrfs    -                                    sept.state.btrfs-scrub
+│   └── ● /var/lib/dnsmasq  /persist/var/lib/dnsmasq             sept.state.dnsmasq
+└── container web
+    └── ● /var/lib/web      /persist/containers/web/var/lib/web  sept.state.web
+```
+
+The columns are the path, where the machine stores it, and what declares it. Writable bind mounts of containers are listed too, whether or not they come from `sept.state`. Without a machine, it lists all of them. `--json` prints the same for scripts.
+
+Only the configuration is evaluated: the command does not connect to the machine, and does not show whether the state is backed up.
+
 ## Undeclared State
 
-Evaluation warns about services with a systemd `StateDirectory` that is not kept, on the machine and in ephemeral containers. Add the directory to `directories`, or to `volatile` if you can lose it:
+Evaluation warns about state that is lost on reboot:
+
+- The systemd `StateDirectory` of a service that is not kept, on the machine and in ephemeral containers
+- A writable bind mount of a container that comes from the tmpfs of the machine
+- The root of a container that is not ephemeral, if `/var/lib/nixos-containers` is not kept
+
+`sept state check` prints the same and fails if there is any, for use in CI. Add the directory to `directories`, or to `volatile` if you can lose it:
 
 ```nix
 sept.state.btrfs-scrub.volatile = [ "/var/lib/btrfs" ];

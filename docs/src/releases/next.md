@@ -112,4 +112,5 @@ Use `sept vars keygen` to add your key, `sept vars add-machine-key` to add the k
 
 ## Changes
 
+- `sept state list` shows the state of machines and their containers, and `sept state check` fails if any is lost on reboot without being [declared](../guides/state.md#undeclared-state)
 - The docs are plain Markdown in `docs/src/`. [Build the option and CLI references](../reference/index.md) as Markdown.

@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from sept_cli import output
 from sept_cli.tests.helpers import cli
 from sept_cli.vars import list as list_mod
 from sept_lib.errors import SeptError
@@ -48,7 +49,7 @@ def make_generator(
 
 @pytest.fixture
 def no_color(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(list_mod, "DISABLE_COLOR", True)
+    monkeypatch.setattr(output, "DISABLE_COLOR", True)
 
 
 @pytest.mark.usefixtures("no_color")

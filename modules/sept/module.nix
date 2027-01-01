@@ -97,6 +97,9 @@ in
         in
         lib.optionalString (lib.hasPrefix root path) (lib.removePrefix root path);
 
+      # Unlike below, as configured: services differ between platforms
+      state = lib.mapAttrs (_: machine: machine.config.sept.stateReport) nixosConfigurations;
+
       # Generators run on the admin machine, so the CLI needs every machine evaluated
       # with the packages of the system it runs on.
       machines = lib.genAttrs supportedSystems (

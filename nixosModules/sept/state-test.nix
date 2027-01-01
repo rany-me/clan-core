@@ -35,7 +35,7 @@ let
   };
 
   failures = config: map (a: a.message) (lib.filter (a: !a.assertion) config.assertions);
-  stateWarnings = config: lib.filter (lib.hasInfix "sept.state") config.warnings;
+  stateWarnings = config: lib.filter (lib.hasInfix "loses this state") config.warnings;
   stateful.systemd.services.app.serviceConfig = {
     ExecStart = "/bin/app";
     StateDirectory = "app";
@@ -177,7 +177,7 @@ in
           map (d: d.dirPath) config.environment.persistence."/persist".directories
         );
         declared = stateWarnings config;
-        undeclared = lib.any (lib.hasInfix "in the container web") (stateWarnings (guest { }));
+        undeclared = lib.any (lib.hasInfix "web: /var/lib/app (app)") (stateWarnings (guest { }));
       };
       expected = {
         ephemeral = true;
@@ -195,6 +195,74 @@ in
         host = false;
         declared = [ ];
         undeclared = true;
+      };
+    };
+
+  # What `sept state` shows
+  test_report =
+    let
+      config = machine {
+        imports = [
+          disks
+          stateful
+        ];
+        environment.persistence."/persist".directories = [ "/var/lib/raw" ];
+        sept.state.cache.volatile = [ "/var/lib/cache" ];
+        containers = {
+          web = {
+            ephemeral = true;
+            bindMounts = {
+              "/data" = {
+                hostPath = "/persist/data";
+                isReadOnly = false;
+              };
+              # On the tmpfs of the machine
+              "/oops" = {
+                hostPath = "/srv/oops";
+                isReadOnly = false;
+              };
+              "/config".hostPath = "/srv/config";
+              "/dev/dri" = {
+                hostPath = "/dev/dri";
+                isReadOnly = false;
+              };
+            };
+            config.system.stateVersion = "26.05";
+          };
+          old.config.system.stateVersion = "26.05";
+        };
+      };
+      of = container: lib.filter (entry: entry.container == container) config.sept.stateReport.entries;
+      brief = map (entry: "${entry.status} ${entry.path} <- ${toString entry.source} (${entry.by})");
+    in
+    {
+      expr = {
+        inherit (config.sept.stateReport) impermanent;
+        web = brief (of "web");
+        old = brief (of "old");
+        host = lib.filter (
+          line:
+          lib.any (name: lib.hasInfix "/var/lib/${name}" line) [
+            "raw"
+            "cache"
+            "app"
+            "nixos "
+          ]
+        ) (brief (of null));
+      };
+      expected = {
+        impermanent = true;
+        web = [
+          "kept /data <- /persist/data (containers.web.bindMounts)"
+          "undeclared /oops <- /srv/oops (containers.web.bindMounts)"
+        ];
+        old = [ "undeclared / <- /var/lib/nixos-containers/old (containers.old)" ];
+        host = [
+          "kept /var/lib/raw <- /persist/var/lib/raw (environment.persistence)"
+          "kept /var/lib/nixos <- /persist/var/lib/nixos (sept.state.system)"
+          "volatile /var/lib/cache <-  (sept.state.cache)"
+          "undeclared /var/lib/app <-  (app)"
+        ];
       };
     };
 }

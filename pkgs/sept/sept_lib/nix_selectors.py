@@ -79,6 +79,11 @@ def vars_secret_upload_dir(system: str, machines: list[str]) -> str:
     return f"{MACHINES}.{system}.{{{','.join(machines)}}}.config.sept.vars.secretUploadDirectory"
 
 
+@machines_selector
+def state_report(system: str, machines: list[str]) -> str:  # noqa: ARG001
+    return f"septInternals.state.{{{','.join(machines)}}}"
+
+
 # GENERATOR SELECTORS (system, machine, generator)
 
 

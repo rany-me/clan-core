@@ -16,6 +16,7 @@ from .hyperlink import help_hyperlink
 from .machines import cli as machines
 from .profiler import profile
 from .ssh import deploy_info as ssh_cli
+from .state import cli as state_cli
 from .vars import cli as vars_cli
 
 log = logging.getLogger(__name__)
@@ -184,6 +185,31 @@ Examples:
         formatter_class=HelpFormatter,
     )
     machines.register_parser(parser_machine)
+
+    parser_state = subparsers.add_parser(
+        "state",
+        help="Show what survives a reboot",
+        description="Show what survives a reboot",
+        epilog=(
+            f"""
+Machines lose everything on reboot that their configuration does not declare.
+This subcommand shows the state of machines and their containers. It only
+evaluates the configuration and does not connect to the machines.
+
+Examples:
+
+  $ sept state list [MACHINES]
+  Will list the state of the machines, where it is stored and what declares it.
+
+  $ sept state check
+  Will fail if a service on any machine has state that is lost on reboot.
+
+For more detailed information, visit: {help_hyperlink("state", guides_url("guides/state"))}
+        """
+        ),
+        formatter_class=HelpFormatter,
+    )
+    state_cli.register_parser(parser_state)
 
     register_common_flags(parser)
 
